@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       archive_url:
-        description: Public URL of the source archive
+        description: Public URL of the source tar archive
         required: true
 
 permissions:
@@ -21,12 +21,13 @@ jobs:
           fetch-depth: 0
 
       - name: Download source
-        run: curl -fsSL "${{ inputs.archive_url }}" -o /tmp/spiceforge-source.zip
+        run: curl -fsSL "${{ inputs.archive_url }}" -o /tmp/spiceforge-source.tar.gz
 
       - name: Apply source and commit
         run: |
           set -euo pipefail
-          unzip -q /tmp/spiceforge-source.zip -d /tmp/spiceforge-source
+          mkdir -p /tmp/spiceforge-source
+          tar -xzf /tmp/spiceforge-source.tar.gz -C /tmp/spiceforge-source
           rsync -a --delete --exclude '.git/' --exclude '.github/workflows/sync-source.yml' /tmp/spiceforge-source/ ./
           git config user.name 'jock11'
           git config user.email 'mironantonenko2011@gmail.com'
