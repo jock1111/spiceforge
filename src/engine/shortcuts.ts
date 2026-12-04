@@ -228,8 +228,12 @@ export function sanitizeShortcutMap(input: unknown): ShortcutMap {
   const result = { ...DEFAULT_SHORTCUTS };
   const used = new Set<string>();
   for (const shortcut of SHORTCUTS) {
-    const normalized = normalizeChord(candidate[shortcut.id]) ?? normalizeChord(shortcut.fallback);
-    if (normalized && !used.has(normalized)) {
+    const options = [normalizeChord(candidate[shortcut.id]), normalizeChord(shortcut.fallback)];
+    // If a custom chord and its default are both taken, use a deterministic
+    // unused chord instead of silently leaving a duplicate behind.
+    for (let index = 1; index <= 24; index += 1) options.push(`Ctrl+Alt+Shift+F${index}`);
+    const normalized = options.find((chord): chord is string => Boolean(chord) && !used.has(chord!));
+    if (normalized) {
       result[shortcut.id] = normalized;
       used.add(normalized);
     }

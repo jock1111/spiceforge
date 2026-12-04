@@ -1,11 +1,10 @@
 /**
- * Spicetify custom app entry point. The build exposes this bundle as
- * `SpiceForgeApp` and Spicetify calls the global `render()` when the
- * `/spiceforge` route is opened.
+ * Spicetify custom app entry point. Spicetify consumes the element returned by
+ * the global `render()` and mounts it in its own main view. Do not create a
+ * second React root here: that fights Spicetify's renderer and lifecycle.
  */
 import React from "./compat/react.ts";
 import css from "./dashboard.css";
-import { mountDashboard } from "./compat/react.ts";
 import { startRuntime } from "../engine/runtime.ts";
 import { DashboardProvider } from "./store.ts";
 import { App } from "./App.tsx";
@@ -22,18 +21,17 @@ function injectDashboardStyles(): void {
   document.head.appendChild(style);
 }
 
-export function render(): void {
+export function render(): React.ReactElement {
   injectDashboardStyles();
   try {
     startRuntime();
   } catch (error) {
     console.warn("[SpiceForge] Styling runtime could not start on this build", error);
   }
-  const tree = React.createElement(DashboardProvider, null, React.createElement(App));
-  mountDashboard(tree);
+  return React.createElement(DashboardProvider, null, React.createElement(App));
 }
 
-const host = globalThis as { render?: () => void };
+const host = globalThis as { render?: () => React.ReactElement };
 
 // Spicetify resolves `render` from the script scope. Assigning it on the window
 // keeps that contract even when the bundle is wrapped in an IIFE.

@@ -50,13 +50,25 @@ function Find-SpotifyExe {
 }
 
 function Find-SpicetifyCli {
+    # Test harnesses can point at a mock CLI without touching a real install.
+    if ($env:SPICEFORGE_SPICETIFY_CLI) {
+        if (Test-Path -LiteralPath $env:SPICEFORGE_SPICETIFY_CLI -PathType Leaf) {
+            return (Resolve-Path -LiteralPath $env:SPICEFORGE_SPICETIFY_CLI).Path
+        }
+        throw "SPICEFORGE_SPICETIFY_CLI points to a missing file: $env:SPICEFORGE_SPICETIFY_CLI"
+    }
+
     $candidates = New-Object System.Collections.Generic.List[string]
     if ($env:LOCALAPPDATA) {
-        $candidates.Add((Join-Path $env:LOCALAPPDATA 'Spicetify\spicetify.exe'))
-        $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\Spicetify\spicetify.exe'))
+        foreach ($name in @('spicetify.exe', 'spicetify.cmd', 'spicetify.bat')) {
+            $candidates.Add((Join-Path $env:LOCALAPPDATA ('Spicetify\' + $name)))
+            $candidates.Add((Join-Path $env:LOCALAPPDATA ('Programs\Spicetify\' + $name)))
+        }
     }
     if ($env:APPDATA) {
-        $candidates.Add((Join-Path $env:APPDATA 'spicetify\spicetify.exe'))
+        foreach ($name in @('spicetify.exe', 'spicetify.cmd', 'spicetify.bat')) {
+            $candidates.Add((Join-Path $env:APPDATA ('spicetify\' + $name)))
+        }
     }
 
     foreach ($path in $candidates) {
@@ -65,11 +77,67 @@ function Find-SpicetifyCli {
         }
     }
 
-    $command = Get-Command 'spicetify.exe' -ErrorAction SilentlyContinue
-    if ($command -and $command.Source -and (Test-Path -LiteralPath $command.Source -PathType Leaf)) {
-        return $command.Source
+    foreach ($name in @('spicetify', 'spicetify.exe', 'spicetify.cmd', 'spicetify.bat')) {
+        $command = Get-Command $name -ErrorAction SilentlyContinue
+        if ($command -and $command.Source -and (Test-Path -LiteralPath $command.Source -PathType Leaf)) {
+            return $command.Source
+        }
     }
     return $null
+}
+
+function Invoke-SpiceCli {
+    param(
+        [Parameter(Mandatory = $true)][string]$CliPath,
+        [string[]]$Arguments = @()
+    )
+
+    $quote = {
+        param([string]$value)
+        return '"' + ($value -replace '"', '\"') + '"'
+    }
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.CreateNoWindow = $true
+
+    if ($CliPath -match '\.ps1$') {
+        # Test harnesses use a PowerShell mock. Launch it as a child process so
+        # exit codes and stream capture match a real CLI instead of dot-sourcing.
+        $hostName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
+        $hostPath = Join-Path $PSHOME $hostName
+        if (-not (Test-Path -LiteralPath $hostPath -PathType Leaf)) {
+            $hostPath = (Get-Process -Id $PID).Path
+        }
+        $info.FileName = $hostPath
+        $argLine = (@($Arguments | ForEach-Object { & $quote $_ }) -join ' ')
+        $info.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $CliPath + '" ' + $argLine
+    } elseif ($CliPath -match '\.(cmd|bat)$') {
+        # Windows PowerShell cannot launch a batch shim directly with reliable
+        # output capture. cmd.exe also gives the mock/real .cmd the normal
+        # console semantics. This is what makes the test double a real child
+        # process instead of a dot-sourced script.
+        $info.FileName = if ($env:ComSpec) { $env:ComSpec } else { 'cmd.exe' }
+        $argLine = (@($Arguments | ForEach-Object { & $quote $_ }) -join ' ')
+        $info.Arguments = '/d /s /c ""' + $CliPath + '" ' + $argLine + '"'
+    } else {
+        $info.FileName = $CliPath
+        $info.Arguments = (@($Arguments | ForEach-Object { & $quote $_ }) -join ' ')
+    }
+
+    $process = [System.Diagnostics.Process]::Start($info)
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    $text = $stdout
+    if ($stderr) {
+        $text = $text + $stderr
+    }
+    return [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Text     = $text
+    }
 }
 
 function Get-SpicetifyConfigPath {
@@ -83,22 +151,259 @@ function Get-SpicetifyConfigPath {
     return $null
 }
 
-function Get-IniValue {
+function Remove-SpicePathIfPresent {
+    param([string]$Path)
+    if ($Path -and (Test-Path -LiteralPath $Path)) {
+        Remove-Item -LiteralPath $Path -Recurse -Force
+    }
+}
+
+function Test-SpiceThemeName {
+    param([string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
+    if ($Name.Length -gt 64) { return $false }
+    if ($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._-]*$') { return $false }
+    if ($Name.Contains('..')) { return $false }
+    return $true
+}
+
+function Test-SpiceSamePath {
+    param([string]$Left, [string]$Right)
+    if (-not $Left -or -not $Right) { return $false }
+    try {
+        $leftPath = [System.IO.Path]::GetFullPath($Left).TrimEnd('\', '/')
+        $rightPath = [System.IO.Path]::GetFullPath($Right).TrimEnd('\', '/')
+        return [string]::Equals($leftPath, $rightPath, [System.StringComparison]::OrdinalIgnoreCase)
+    } catch {
+        return $false
+    }
+}
+
+function Read-SpiceTransactionState {
+    param([Parameter(Mandatory = $true)][string]$Root)
+
+    $statePath = Join-Path $Root 'state.json'
+    if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) {
+        throw "An incomplete SpiceForge transaction is missing its state file: $statePath"
+    }
+    try {
+        $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+    } catch {
+        throw "The SpiceForge transaction state is unreadable: $statePath"
+    }
+
+    $required = @(
+        'status', 'settingsDir', 'configPath', 'appTarget', 'extensionTarget',
+        'themesDir', 'ownershipPath', 'originalConfig', 'originalMarker',
+        'appExisted', 'extensionExisted', 'ownershipExisted', 'originalConfigCreated', 'themes'
+    )
+    foreach ($name in $required) {
+        if (-not $state.PSObject.Properties[$name]) {
+            throw "The SpiceForge transaction state is missing '$name'."
+        }
+    }
+    if ($state.status -ne 'active' -and $state.status -ne 'committed') {
+        throw "The SpiceForge transaction state has an unsupported status: $($state.status)"
+    }
+
+    $expectedSettings = Split-Path -Parent ([System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/'))
+    $expected = [ordered]@{
+        settingsDir     = $expectedSettings
+        configPath      = Join-Path $expectedSettings 'config-xpui.ini'
+        appTarget       = Join-Path $expectedSettings 'CustomApps\spiceforge'
+        extensionTarget = Join-Path $expectedSettings 'Extensions\spiceforge.js'
+        themesDir       = Join-Path $expectedSettings 'Themes'
+        ownershipPath   = Join-Path $expectedSettings 'spiceforge-ownership.json'
+        originalConfig  = Join-Path $expectedSettings 'spiceforge-original.ini'
+        originalMarker  = Join-Path $expectedSettings 'spiceforge-original.json'
+    }
+    foreach ($name in $expected.Keys) {
+        if (-not (Test-SpiceSamePath ([string]$state.$name) $expected[$name])) {
+            throw "The SpiceForge transaction state contains a path outside the Spicetify folder: $name"
+        }
+    }
+
+    if ($state.themes) {
+        foreach ($property in $state.themes.PSObject.Properties) {
+            if (-not (Test-SpiceThemeName $property.Name)) {
+                throw "The SpiceForge transaction state contains an invalid theme name: $($property.Name)"
+            }
+        }
+    }
+    return $state
+}
+
+function Restore-SpiceSnapshotFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Snapshot,
+        [Parameter(Mandatory = $true)][string]$Target
+    )
+    if (-not (Test-Path -LiteralPath $Snapshot -PathType Leaf)) {
+        throw "The transaction is missing a required file snapshot: $Snapshot"
+    }
+    $parent = Split-Path -Parent $Target
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    $staging = Join-Path $parent ('.spiceforge-restore-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Copy-Item -LiteralPath $Snapshot -Destination $staging -Force
+        Remove-SpicePathIfPresent -Path $Target
+        Move-Item -LiteralPath $staging -Destination $Target -Force
+    } catch {
+        Remove-SpicePathIfPresent -Path $staging
+        throw
+    }
+}
+
+function Restore-SpiceSnapshotDirectory {
+    param(
+        [Parameter(Mandatory = $true)][string]$Snapshot,
+        [Parameter(Mandatory = $true)][string]$Target
+    )
+    if (-not (Test-Path -LiteralPath $Snapshot -PathType Container)) {
+        throw "The transaction is missing a required folder snapshot: $Snapshot"
+    }
+    $parent = Split-Path -Parent $Target
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    $staging = Join-Path $parent ('.spiceforge-restore-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Copy-Item -LiteralPath $Snapshot -Destination $staging -Recurse -Force
+        Remove-SpicePathIfPresent -Path $Target
+        Move-Item -LiteralPath $staging -Destination $Target -Force
+    } catch {
+        Remove-SpicePathIfPresent -Path $staging
+        throw
+    }
+}
+
+function Restore-SpiceForgeTransaction {
+    param(
+        [Parameter(Mandatory = $true)][string]$Root,
+        [switch]$KeepRecoveryData
+    )
+
+    $state = Read-SpiceTransactionState -Root $Root
+    if ($state.status -eq 'committed') {
+        # The installation succeeded; only cleanup was interrupted.
+        Remove-SpicePathIfPresent -Path $Root
+        return
+    }
+
+    # Validate every snapshot before removing or overwriting a live target.
+    $configSnapshot = Join-Path $Root 'config-xpui.ini'
+    if (-not (Test-Path -LiteralPath $configSnapshot -PathType Leaf)) {
+        throw "The transaction is missing the previous config snapshot: $configSnapshot"
+    }
+    if ($state.appExisted -and -not (Test-Path -LiteralPath (Join-Path $Root 'app') -PathType Container)) {
+        throw "The transaction is missing the previous app snapshot: $(Join-Path $Root 'app')"
+    }
+    if ($state.extensionExisted -and -not (Test-Path -LiteralPath (Join-Path $Root 'extension.js') -PathType Leaf)) {
+        throw "The transaction is missing the previous extension snapshot: $(Join-Path $Root 'extension.js')"
+    }
+    if ($state.ownershipExisted -and -not (Test-Path -LiteralPath (Join-Path $Root 'ownership.json') -PathType Leaf)) {
+        throw "The transaction is missing the previous ownership snapshot: $(Join-Path $Root 'ownership.json')"
+    }
+    if ($state.themes) {
+        foreach ($property in $state.themes.PSObject.Properties) {
+            if ([bool]$property.Value -and -not (Test-Path -LiteralPath (Join-Path (Join-Path $Root 'themes') $property.Name) -PathType Container)) {
+                throw "The transaction is missing the previous theme snapshot: $($property.Name)"
+            }
+        }
+    }
+
+    Write-Host 'Restoring the SpiceForge state from the interrupted transaction...'
+    Restore-SpiceSnapshotFile -Snapshot $configSnapshot -Target $state.configPath
+
+    if ($state.appExisted) {
+        Restore-SpiceSnapshotDirectory -Snapshot (Join-Path $Root 'app') -Target $state.appTarget
+    } else {
+        Remove-SpicePathIfPresent -Path $state.appTarget
+    }
+
+    if ($state.extensionExisted) {
+        Restore-SpiceSnapshotFile -Snapshot (Join-Path $Root 'extension.js') -Target $state.extensionTarget
+    } else {
+        Remove-SpicePathIfPresent -Path $state.extensionTarget
+    }
+
+    if ($state.themes) {
+        foreach ($property in $state.themes.PSObject.Properties) {
+            $target = Join-Path $state.themesDir $property.Name
+            if ([bool]$property.Value) {
+                Restore-SpiceSnapshotDirectory -Snapshot (Join-Path (Join-Path $Root 'themes') $property.Name) -Target $target
+            } else {
+                Remove-SpicePathIfPresent -Path $target
+            }
+        }
+    }
+
+    if ($state.ownershipExisted) {
+        Restore-SpiceSnapshotFile -Snapshot (Join-Path $Root 'ownership.json') -Target $state.ownershipPath
+    } else {
+        Remove-SpicePathIfPresent -Path $state.ownershipPath
+    }
+
+    if ($state.originalConfigCreated) {
+        Remove-SpicePathIfPresent -Path $state.originalConfig
+        Remove-SpicePathIfPresent -Path $state.originalMarker
+    }
+
+    if (-not $KeepRecoveryData) {
+        Remove-SpicePathIfPresent -Path $Root
+    }
+    Write-Host 'Previous SpiceForge state restored.'
+}
+
+function Get-SpiceOwnedThemeNames {
+    param($Manifest)
+    $names = @()
+    if (-not $Manifest -or -not $Manifest.themes) { return $names }
+    foreach ($property in $Manifest.themes.PSObject.Properties) {
+        if (Test-SpiceThemeName $property.Name) {
+            $names += $property.Name
+        } else {
+            Write-Warning "Ignoring an invalid theme entry in the SpiceForge manifest: $($property.Name)"
+        }
+    }
+    return $names
+}
+
+function Get-IniSectionValue {
     param(
         [Parameter(Mandatory = $true)][string]$ConfigPath,
+        [Parameter(Mandatory = $true)][string]$Section,
         [Parameter(Mandatory = $true)][string]$Key
     )
-    $section = ''
+    $currentSection = ''
+    $pattern = '^\s*' + [regex]::Escape($Key) + '\s*=\s*(?<value>.*)$'
     foreach ($line in [System.IO.File]::ReadAllLines($ConfigPath)) {
         if ($line -match '^\s*\[(?<name>[^\]]+)\]') {
-            $section = $Matches['name']
+            $currentSection = $Matches['name']
             continue
         }
-        if ($section -eq 'Setting' -and $line -match ('^\s*' + [regex]::Escape($Key) + '\s*=\s*(?<value>.*)$')) {
+        if ($currentSection -eq $Section -and $line -match $pattern) {
             return $Matches['value'].Trim()
         }
     }
     return ''
+}
+
+function Get-IniValue {
+    param(
+        [Parameter(Mandatory = $true)][string]$ConfigPath,
+        [Parameter(Mandatory = $true)][string]$Key,
+        [string]$Section = 'AdditionalOptions'
+    )
+
+    $value = Get-IniSectionValue -ConfigPath $ConfigPath -Section $Section -Key $Key
+    if ($value -eq '' -and $Section -eq 'AdditionalOptions') {
+        # Repair older SpiceForge/Spicetify configs that placed array values in
+        # [Setting]. The update path below moves them to [AdditionalOptions].
+        $legacy = Get-IniSectionValue -ConfigPath $ConfigPath -Section 'Setting' -Key $Key
+        if ($legacy -ne '') {
+            return $legacy
+        }
+    }
+    return $value
 }
 
 function Update-IniListKey {
@@ -124,66 +429,299 @@ function Update-IniListKey {
 
     $pattern = '^\s*' + [regex]::Escape($Key) + '\s*=\s*(?<value>.*)$'
     $section = ''
-    $found = $false
-    $settingEnd = -1
+    $keyIndices = New-Object System.Collections.Generic.List[int]
+    $targetItems = @()
+    $legacyItems = @()
 
     for ($index = 0; $index -lt $lines.Count; $index++) {
         $line = $lines[$index]
         if ($line -match '^\s*\[(?<name>[^\]]+)\]') {
-            if ($section -eq 'Setting' -and $settingEnd -lt 0) {
-                $settingEnd = $index
-            }
             $section = $Matches['name']
             continue
         }
-        if ($section -ne 'Setting') {
-            continue
-        }
-        if ($line -match $pattern) {
-            $found = $true
-            $equals = $line.IndexOf('=')
-            $prefix = $line.Substring(0, $equals + 1)
+        if (($section -eq 'AdditionalOptions' -or $section -eq 'Setting') -and $line -match $pattern) {
+            $keyIndices.Add($index)
             $raw = $Matches['value'].Trim()
-            $items = @()
             if ($raw) {
-                $items = @($raw -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+                $parts = @($raw -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+                if ($section -eq 'AdditionalOptions') {
+                    $targetItems = @($targetItems + $parts)
+                } else {
+                    $legacyItems = @($legacyItems + $parts)
+                }
             }
-            $baseName = [System.IO.Path]::GetFileNameWithoutExtension($Item)
-            $items = @($items | Where-Object { $_ -ne $Item -and $_ -ne $baseName })
-            if (-not $Remove) {
-                $items = @($items + $Item)
-            }
-            $unique = @($items | Select-Object -Unique)
-            $lines[$index] = $prefix + ' ' + ($unique -join '|')
-            if ($Remove -and $unique.Count -eq 0) {
-                $lines[$index] = $prefix + ' '
-            }
+        }
+    }
+
+    $items = @($targetItems + $legacyItems)
+    if ($Remove) {
+        $baseName = [System.IO.Path]::GetFileNameWithoutExtension($Item)
+        $items = @($items | Where-Object { $_ -ne $Item -and $_ -ne $baseName })
+    } else {
+        $baseName = [System.IO.Path]::GetFileNameWithoutExtension($Item)
+        $items = @($items | Where-Object { $_ -ne $Item -and $_ -ne $baseName })
+        $items = @($items + $Item)
+    }
+    $unique = @($items | Select-Object -Unique)
+
+    # Remove every old occurrence from both sections, including a value that
+    # was historically written under [Setting]. This is the migration.
+    foreach ($index in @($keyIndices | Sort-Object -Descending)) {
+        $lines.RemoveAt($index)
+    }
+
+    $headerIndex = -1
+    for ($index = 0; $index -lt $lines.Count; $index++) {
+        if ($lines[$index] -match '^\s*\[AdditionalOptions\]\s*$') {
+            $headerIndex = $index
             break
         }
     }
 
-    if (-not $found -and -not $Remove) {
-        $insertAt = -1
-        if ($settingEnd -ge 0) {
-            $insertAt = $settingEnd
+    if (-not $Remove -or $unique.Count -gt 0) {
+        $value = $unique -join '|'
+        if ($headerIndex -lt 0) {
+            if ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -ne '') {
+                $lines.Add('')
+            }
+            $lines.Add('[AdditionalOptions]')
+            $lines.Add($Key + ' = ' + $value)
         } else {
-            for ($index = 0; $index -lt $lines.Count; $index++) {
-                if ($lines[$index] -match '^\s*\[Setting\]') {
-                    $insertAt = $index + 1
+            $insertAt = $lines.Count
+            for ($index = $headerIndex + 1; $index -lt $lines.Count; $index++) {
+                if ($lines[$index] -match '^\s*\[[^\]]+\]') {
+                    $insertAt = $index
                     break
                 }
             }
-        }
-        if ($insertAt -lt 0) {
-            $lines.Add('[Setting]')
-            $lines.Add($Key + ' = ' + $Item)
-        } else {
-            $lines.Insert($insertAt, $Key + ' = ' + $Item)
+            while ($insertAt -gt ($headerIndex + 1) -and $lines[$insertAt - 1] -eq '') {
+                $insertAt -= 1
+            }
+            $lines.Insert($insertAt, $Key + ' = ' + $value)
         }
     }
 
     $encoding = New-Object System.Text.UTF8Encoding($hasBom)
     [System.IO.File]::WriteAllText($ConfigPath, ($lines -join $newline), $encoding)
+}
+
+function Set-IniValue {
+    param(
+        [Parameter(Mandatory = $true)][string]$ConfigPath,
+        [Parameter(Mandatory = $true)][string]$Section,
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][string]$Value
+    )
+
+    $bytes = [System.IO.File]::ReadAllBytes($ConfigPath)
+    $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+    $text = [System.IO.File]::ReadAllText($ConfigPath)
+    $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($line in ($text -split "`r?`n")) {
+        $lines.Add($line)
+    }
+
+    $pattern = '^\s*' + [regex]::Escape($Key) + '\s*='
+    $currentSection = ''
+    $replaced = $false
+    $headerIndex = -1
+    for ($index = 0; $index -lt $lines.Count; $index++) {
+        if ($lines[$index] -match '^\s*\[(?<name>[^\]]+)\]') {
+            $currentSection = $Matches['name']
+            if ($currentSection -eq $Section -and $headerIndex -lt 0) {
+                $headerIndex = $index
+            }
+            continue
+        }
+        if ($currentSection -eq $Section -and $lines[$index] -match $pattern) {
+            $lines[$index] = $Key + ' = ' + $Value
+            $replaced = $true
+            break
+        }
+    }
+
+    if (-not $replaced) {
+        if ($headerIndex -lt 0) {
+            if ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -ne '') {
+                $lines.Add('')
+            }
+            $lines.Add('[' + $Section + ']')
+            $lines.Add($Key + ' = ' + $Value)
+        } else {
+            $insertAt = $lines.Count
+            for ($index = $headerIndex + 1; $index -lt $lines.Count; $index++) {
+                if ($lines[$index] -match '^\s*\[[^\]]+\]') {
+                    $insertAt = $index
+                    break
+                }
+            }
+            $lines.Insert($insertAt, $Key + ' = ' + $Value)
+        }
+    }
+
+    $encoding = New-Object System.Text.UTF8Encoding($hasBom)
+    [System.IO.File]::WriteAllText($ConfigPath, ($lines -join $newline), $encoding)
+}
+
+function Add-SpicetifyArrayItem {
+    param(
+        [Parameter(Mandatory = $true)][string]$ConfigPath,
+        [Parameter(Mandatory = $true)][string]$CliPath,
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][string]$Item
+    )
+
+    # First repair a legacy [Setting] entry. This also preserves every other
+    # value while moving the array to the official [AdditionalOptions] section.
+    $legacy = Get-IniSectionValue -ConfigPath $ConfigPath -Section 'Setting' -Key $Key
+    if ($legacy -ne '') {
+        Update-IniListKey -ConfigPath $ConfigPath -Key $Key -Item $Item
+    }
+
+    $current = Get-IniValue -ConfigPath $ConfigPath -Key $Key
+    $present = @($current -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    if ($present -contains $Item) {
+        return
+    }
+
+    $result = Invoke-SpiceCli -CliPath $CliPath -Arguments @('config', $Key, $Item)
+    $code = $result.ExitCode
+    if ($result.Text) { Write-Host $result.Text }
+    if ($code -ne 0) {
+        throw "spicetify config $Key $Item failed with exit code $code."
+    }
+
+    $after = Get-IniValue -ConfigPath $ConfigPath -Key $Key
+    $afterItems = @($after -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    if ($afterItems -notcontains $Item) {
+        # Older Spicetify versions do not write the array. Keep the install
+        # usable, but never discard the other configured entries.
+        Update-IniListKey -ConfigPath $ConfigPath -Key $Key -Item $Item
+        $verified = Get-IniValue -ConfigPath $ConfigPath -Key $Key
+        $verifiedItems = @($verified -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+        if ($verifiedItems -notcontains $Item) {
+            throw "Spicetify did not register $Item in $Key."
+        }
+    }
+}
+
+function Remove-SpicetifyArrayItem {
+    param(
+        [Parameter(Mandatory = $true)][string]$ConfigPath,
+        [string]$CliPath = '',
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][string]$Item
+    )
+
+    if ($CliPath) {
+        $result = Invoke-SpiceCli -CliPath $CliPath -Arguments @('config', $Key, ($Item + '-'))
+        $code = $result.ExitCode
+        if ($result.Text) { Write-Host $result.Text }
+        if ($code -ne 0) {
+            Write-Warning "spicetify config $Key $Item- failed with exit code $code; removing the entry directly."
+        }
+    }
+
+    $current = Get-IniValue -ConfigPath $ConfigPath -Key $Key
+    $items = @($current -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    $baseName = [System.IO.Path]::GetFileNameWithoutExtension($Item)
+    if ($items -contains $Item -or $items -contains $baseName) {
+        Update-IniListKey -ConfigPath $ConfigPath -Key $Key -Item $Item -Remove
+    }
+}
+
+function Set-SpicetifyConfigValue {
+    param(
+        [Parameter(Mandatory = $true)][string]$ConfigPath,
+        [string]$CliPath = '',
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][string]$Value
+    )
+
+    if ($CliPath) {
+        $result = Invoke-SpiceCli -CliPath $CliPath -Arguments @('config', $Key, $Value)
+        $code = $result.ExitCode
+        if ($result.Text) { Write-Host $result.Text }
+        if ($code -ne 0) {
+            Write-Warning "spicetify config $Key $Value failed with exit code $code; updating the config directly."
+        }
+    }
+
+    $current = Get-IniValue -ConfigPath $ConfigPath -Key $Key -Section 'Setting'
+    if ($current -ne $Value) {
+        Set-IniValue -ConfigPath $ConfigPath -Section 'Setting' -Key $Key -Value $Value
+    }
+}
+
+function ConvertTo-SpiceVersion {
+    param([string]$Text)
+    if (-not $Text) { return $null }
+    $match = [regex]::Match($Text, '(\d+\.\d+\.\d+(?:\.\d+)?)')
+    if (-not $match.Success) { return $null }
+    try {
+        return [version]$match.Groups[1].Value
+    } catch {
+        return $null
+    }
+}
+
+function Get-SpotifyVersion {
+    param([string]$SpotifyPath)
+    if (-not $SpotifyPath -or -not (Test-Path -LiteralPath $SpotifyPath -PathType Leaf)) {
+        return $null
+    }
+    try {
+        $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($SpotifyPath)
+        return ConvertTo-SpiceVersion -Text ($info.ProductVersion + ' ' + $info.FileVersion)
+    } catch {
+        return $null
+    }
+}
+
+function Get-SpicetifyVersion {
+    param([Parameter(Mandatory = $true)][string]$CliPath)
+    foreach ($argument in @('--version', '-v')) {
+        try {
+            $result = Invoke-SpiceCli -CliPath $CliPath -Arguments @($argument)
+            $text = $result.Text
+            $version = ConvertTo-SpiceVersion -Text $text
+            if ($version) { return $version }
+        } catch {
+            # Try the next spelling used by older Spicetify releases.
+        }
+    }
+    return $null
+}
+
+function Assert-SpicetifyCompatibility {
+    param(
+        [Parameter(Mandatory = $true)][string]$CliPath,
+        [string]$SpotifyPath = ''
+    )
+
+    $spicetifyVersion = Get-SpicetifyVersion -CliPath $CliPath
+    if ($spicetifyVersion) {
+        if ($spicetifyVersion -lt [version]'2.30.0') {
+            throw "Spicetify $spicetifyVersion is too old. SpiceForge requires Spicetify 2.30.0 or newer."
+        }
+        Write-Host "Spicetify ver:  $spicetifyVersion"
+    } else {
+        Write-Warning 'Could not read the Spicetify version. Continuing; update Spicetify if the app does not appear.'
+    }
+
+    $spotifyVersion = Get-SpotifyVersion -SpotifyPath $SpotifyPath
+    if ($spotifyVersion) {
+        if ($spotifyVersion -lt [version]'1.2.0') {
+            Write-Warning "Spotify $spotifyVersion is older than the tested 1.2.x line. SpiceForge may not patch correctly."
+        } elseif ($spotifyVersion -ge [version]'1.3.0') {
+            Write-Warning "Spotify $spotifyVersion is newer than the tested 1.2.x line. Check for a SpiceForge update if the UI looks wrong."
+        }
+        Write-Host "Spotify ver:    $spotifyVersion"
+    } else {
+        Write-Warning 'Could not read the Spotify version. Continuing; the dashboard reports its detected surface at runtime.'
+    }
+    return [pscustomobject]@{ Spicetify = $spicetifyVersion; Spotify = $spotifyVersion }
 }
 
 function Backup-SpicetifyConfig {
@@ -216,6 +754,12 @@ function Backup-SpicetifyConfig {
 }
 
 function Test-SpotifyRunning {
+    if ($env:SPICEFORGE_SPOTIFY_RUNNING -eq '1') {
+        return $true
+    }
+    if ($env:SPICEFORGE_SPOTIFY_RUNNING -eq '0') {
+        return $false
+    }
     return [bool](Get-Process -Name 'Spotify' -ErrorAction SilentlyContinue)
 }
 
@@ -227,11 +771,53 @@ function Invoke-SpicetifyApply {
         return 2
     }
 
-    & $CliPath apply 2>&1 | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) {
-        throw "spicetify apply failed with exit code $LASTEXITCODE. Close Spotify completely (including the tray icon), then run 'spicetify apply' in a terminal."
+    $result = Invoke-SpiceCli -CliPath $CliPath -Arguments @('apply')
+    $code = $result.ExitCode
+    if ($result.Text) { Write-Host $result.Text }
+    if ($code -ne 0) {
+        throw "spicetify apply failed with exit code $code. Close Spotify completely (including the tray icon), then run 'spicetify apply' in a terminal."
     }
     return 0
+}
+
+function Get-ThemeFileHashes {
+    param([Parameter(Mandatory = $true)][string]$ThemePath)
+    $result = [ordered]@{}
+    if (-not (Test-Path -LiteralPath $ThemePath -PathType Container)) {
+        return $result
+    }
+    # Resolve the root so a short (8.3) path from the environment cannot make
+    # relative names start part-way through the theme folder name.
+    $root = (Get-Item -LiteralPath $ThemePath).FullName.TrimEnd('\', '/')
+    Get-ChildItem -LiteralPath $root -File -Recurse | ForEach-Object {
+        $relative = $_.FullName.Substring($root.Length).TrimStart('\', '/')
+        $result[$relative] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    return $result
+}
+
+function Test-ThemeFileHashes {
+    param(
+        [Parameter(Mandatory = $true)][string]$ThemePath,
+        [Parameter(Mandatory = $true)]$Expected
+    )
+    if (-not (Test-Path -LiteralPath $ThemePath -PathType Container)) {
+        return $false
+    }
+    $current = Get-ThemeFileHashes -ThemePath $ThemePath
+    $expectedNames = @($Expected.PSObject.Properties.Name)
+    if ($current.Count -ne $expectedNames.Count) {
+        return $false
+    }
+    foreach ($name in $expectedNames) {
+        if (-not $current.Contains($name)) {
+            return $false
+        }
+        if ($current[$name] -ne [string]$Expected.$name) {
+            return $false
+        }
+    }
+    return $true
 }
 
 function Start-SpiceForgeLog {

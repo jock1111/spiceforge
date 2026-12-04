@@ -242,6 +242,7 @@ export function settingsEqual(a: Settings, b: Settings): boolean {
   return (
     a.enabled === b.enabled &&
     a.autoSystemTheme === b.autoSystemTheme &&
+    a.activeTheme.name === b.activeTheme.name &&
     JSON.stringify(a.mods) === JSON.stringify(b.mods) &&
     JSON.stringify(a.shortcuts) === JSON.stringify(b.shortcuts) &&
     themesEqual(a.activeTheme, b.activeTheme)
@@ -433,14 +434,17 @@ export function parseImport(raw: string): ImportResult | null {
   }
   if (!isRecord(parsed)) return null;
   if (parsed.app === "SpiceForge" && typeof parsed.kind === "string") {
-    const kind = oneOf<ExportEnvelope["kind"]>(parsed.kind, ["theme", "settings", "themes"], "theme");
+    const kind = parsed.kind as ExportEnvelope["kind"];
     if (kind === "settings") {
+      if (!isRecord(parsed.settings) || !isRecord(parsed.settings.activeTheme)) return null;
       return { kind, settings: sanitizeSettings(parsed.settings) };
     }
     if (kind === "themes") {
+      if (!Array.isArray(parsed.themes)) return null;
       const themes = sanitizeSavedThemes(parsed.themes);
       return themes.length ? { kind, themes } : null;
     }
+    if (kind !== "theme" || !isRecord(parsed.theme)) return null;
     return { kind, theme: sanitizeTheme(parsed.theme) };
   }
   if (isRecord(parsed.colors) && isRecord(parsed.style)) {

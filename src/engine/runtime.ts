@@ -12,6 +12,7 @@ import {
   getRuntimeSettings,
   getRuntimeTheme,
   reapplyRuntime,
+  removeAppliedTheme,
   resolveTheme,
   updateRuntimeSettings
 } from "./apply.ts";
@@ -201,6 +202,7 @@ export function startRuntime(): void {
 function stopRuntime(): void {
   if (!started) return;
   stopStyles?.();
+  removeAppliedTheme();
   stopShortcuts?.();
   stopStyles = null;
   stopShortcuts = null;

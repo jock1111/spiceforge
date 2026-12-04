@@ -2,6 +2,11 @@
 
 **Forge Spotify into your own.**
 
+> **v1.0.2 is an experimental prerelease.** The production bundle and installer
+> are tested, but real Spotify/Spicetify integration has not been verified on a
+> live client in this build environment. Read the verification status below
+> before installing.
+
 SpiceForge is a theme studio and mod manager for the Spotify desktop client,
 built as a [Spicetify](https://spicetify.app) custom app with a companion
 extension. It adds a paintbrush button to Spotify's top bar that opens a full
@@ -136,9 +141,10 @@ are needed.
    **More info → Run anyway** (checksums are published with each release).
 3. The installer detects Spotify, the Spicetify CLI and `config-xpui.ini`,
    explains anything missing and asks before continuing.
-4. It copies the app, extension and native themes into your Spicetify folder,
-   backs up your config, preserves existing custom apps and extensions, and runs
-   `spicetify apply` when Spotify is closed.
+4. It copies the app, extension and native themes into your Spicetify folder
+   through a rollback transaction, backs up your config, preserves existing
+   custom apps and extensions, and runs `spicetify apply` when Spotify is
+   closed. A failed install restores the previous config and files.
 5. Start Spotify and click the **paintbrush** in the top bar, open **SpiceForge**
    from the sidebar, or press `Ctrl+Alt+F`.
 
@@ -150,11 +156,12 @@ Full instructions, manual ZIP install, update, uninstall and troubleshooting:
 
 ### Uninstall
 
-Use **Settings → Apps → Installed apps → SpiceForge → Uninstall**. The
-uninstaller removes its files and its two Spicetify config entries and
-re-applies the client. It can optionally restore the config backup taken at
-install time; a safety copy of your current config is kept first. To undo every
-Spicetify patch, run `spicetify restore`.
+Use **Settings → Apps → Installed apps → SpiceForge → Uninstall**. By default
+the uninstaller surgically removes only SpiceForge entries and owned files,
+re-applies the client, and keeps changes you made to other Spicetify settings.
+It can optionally restore the config snapshot taken at install time; a safety
+copy of your current config is kept first. Recovery snapshots stay until the
+re-apply succeeds. To undo every Spicetify patch, run `spicetify restore`.
 
 ## Build from source
 
@@ -184,25 +191,28 @@ dist/
 
 ## How it works
 
-- **No bundled React.** `src/app/compat/react.ts` reads `Spicetify.React` and
-  `Spicetify.ReactDOM`. Sharing Spotify's React instance is what makes hooks
-  work inside a custom app; a second copy would break the dispatcher.
+- **No bundled React and no competing root.** `src/app/compat/react.ts` reads
+  `Spicetify.React`. The custom app's `render()` returns a React element and
+  Spicetify mounts it; sharing Spotify's React instance is what makes hooks
+  work, and a second root would fight Spicetify's lifecycle.
 - **Runtime theme compiler.** `src/engine/css.ts` turns a `ThemeConfig` into one
   stylesheet that emits both classic `--spice-*` variables and current Encore
   tokens (`--background-*`, `--text-*`, …), plus layout rules and only the mods
   that are enabled. The stylesheet is injected into a single
   `<style id="spiceforge-theme-style">` element.
-- **Two entry points.** The custom app mounts the dashboard at `/spiceforge`.
-  The extension boots the styling runtime at Spotify startup and adds the
-  top-bar button, so your theme is applied before you open the dashboard.
+- **Two entry points.** Spicetify mounts the dashboard returned by the custom
+  app's `render()` at `/spiceforge`. The extension boots the styling runtime at
+  Spotify startup and adds the top-bar button, so your theme is applied before
+  you open the dashboard.
 - **Local persistence.** Settings live in Spotify's localStorage under
   `spiceforge.settings.v1`; saved themes under `spiceforge.saved-themes.v1`.
   Every value is validated and clamped on read, so a tampered share code cannot
   inject CSS or script.
 - **Installer as a thin wrapper.** The Inno Setup package installs per-user,
   checks dependencies in Pascal, and hands file work to PowerShell scripts that
-  edit only the two Spicetify config keys, keep timestamped backups, and log
-  every `spicetify` invocation.
+  use a rollback transaction, edit only the two Spicetify config lists under
+  `[AdditionalOptions]`, keep timestamped backups, and log every `spicetify`
+  invocation.
 
 | Path | Purpose |
 | --- | --- |
@@ -257,17 +267,18 @@ your machine under `%LOCALAPPDATA%\SpiceForge\logs`.
 
 Checked in this repository:
 
-- `bun run check` — TypeScript typecheck, **99 Bun tests** across 10 files, and the production build.
+- `bun run check` — TypeScript typecheck, **123 Bun tests** across 12 files, and the production build.
 - `bun run package` — portable ZIP and all **10 native Spicetify theme folders** generated.
-- `bun run installer` — the Inno Setup script compiles; the PowerShell activation, detection and restore scripts are included but were not executed.
+- `bun run installer` — the Inno Setup script compiles; the PowerShell activation, detection and restore scripts are included and covered by functional temporary-directory tests.
+- The production `dist/CustomApps/spiceforge/index.js` bundle is executed in a test and its exported `render()` is checked for a React element with no competing root; its manifest is checked for both icons.
+- PowerShell tests cover clean, Marketplace, existing-theme, repeat, upgrade, failed-apply, interrupted, surgical, full and retry-uninstall paths against a mock Spicetify CLI. They do not patch a real Spotify client.
 - The browser harness was run at 431×820 and the five screenshots in `docs/screenshots/` were visually reviewed. The harness imports the source entry point, not the packaged `dist` bundle.
 - A source scan found no credentials, tokens, `.env` files or telemetry in the project sources.
 
 Still requires verification in a real Spotify client:
 
-- Installing and running `SpiceForge-Setup.exe` end-to-end, including the Inno Setup UI and the PowerShell activation/restore scripts.
+- Installing and running `SpiceForge-Setup.exe` end-to-end, including the Inno Setup UI and the real Spicetify CLI (the tests use a mock CLI).
 - Loading the custom app and extension in a real Spicetify 2.30+ installation on Windows 10/11.
-- Booting the packaged `dist` bundle itself; the harness exercises the source entry point, not the release bundle.
 - Confirming selector coverage for all 14 mods, the top-bar paintbrush button, shortcuts, live preview and theme application against Spotify 1.2.x.
 - Verifying light/dark Windows theme following and image-background CORS behavior in the desktop client.
 

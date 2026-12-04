@@ -73,7 +73,7 @@ export function readSpotifyVersion(): string | null {
     if (value) return value;
   }
   const config = getSpicetify()?.Config;
-  return readString(config, "spotify-version") ?? readString(config, "version");
+  return readString(config, "spotify-version");
 }
 
 export function versionMajor(version: string | null): number | null {

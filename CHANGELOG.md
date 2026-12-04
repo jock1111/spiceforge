@@ -8,6 +8,41 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
 
 Nothing yet.
 
+## [1.0.2] - 2026-12-04
+
+**Experimental prerelease:** installer and bundle tests pass, but real
+Spotify/Spicetify client integration has not been verified.
+
+### Fixed
+
+- Spicetify config arrays now live under `[AdditionalOptions]`; installation
+  uses the supported `spicetify config` add/remove syntax and preserves all
+  other custom apps and extensions. Legacy `[Setting]` entries are migrated.
+- The custom app's `render()` now returns a React element and lets Spicetify
+  mount it. SpiceForge no longer creates a competing React root inside the
+  existing main view.
+- The generated custom-app manifest includes escaped `icon` and `active-icon`
+  SVGs, so the sidebar entry has the intended SpiceForge marks.
+- Activation is transactional. A config snapshot, previous files, themes and
+  ownership manifest are restored automatically if copying or `spicetify
+  apply` fails; an interrupted install is recovered on the next run.
+- Theme removal is driven by a hash-checked ownership manifest. Unrelated or
+  user-modified theme folders are left in place with a warning, and uninstall
+  handles a currently selected SpiceForge native theme.
+- Surgical uninstall is the default. Recovery snapshots are retained until a
+  successful `spicetify apply`, and the manual uninstall instructions now use
+  `spiceforge-` / `spiceforge.js-` instead of clearing every list entry.
+- The installer and detector read actual Spotify and Spicetify versions and
+  reject Spicetify older than 2.30.0.
+
+### Added
+
+- Functional PowerShell tests with temporary Spicetify folders, representative
+  INI files and a mock CLI cover clean, Marketplace, existing-theme, repeat,
+  upgrade, failed-apply, interrupted, surgical, full and retry scenarios.
+- A production-bundle test executes the generated `index.js` and verifies that
+  `render()` returns a React element without a competing root.
+
 ## [1.0.1] - 2026-12-04
 
 ### Fixed
@@ -61,6 +96,7 @@ Nothing yet.
   The only outbound requests are user-provided background images and, when
   Artwork backdrop is enabled, the current cover art.
 
-[Unreleased]: https://github.com/jock1111/spiceforge/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/jock1111/spiceforge/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.2
 [1.0.1]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.1
 [1.0.0]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.0

@@ -1,6 +1,6 @@
 import React from "./compat/react.ts";
 import type { ReactNode } from "react";
-import { applySettings, resolveTheme } from "../engine/apply.ts";
+import { broadcastSettings, prefersDarkScheme, resolveTheme, updateRuntimeSettings } from "../engine/apply.ts";
 import { createDefaultSettings } from "../engine/defaults.ts";
 import { detectEnvironment } from "../engine/environment.ts";
 import { PRESETS, cloneTheme, themeFromPreset } from "../engine/presets.ts";
@@ -96,6 +96,7 @@ export interface DashboardStore {
   shareCurrent: () => void;
   copyShareCode: () => void;
   exportTheme: () => void;
+  exportShare: () => void;
   exportSettings: () => void;
   exportAll: () => void;
   shareSaved: (id: string) => void;
@@ -127,11 +128,13 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
   const [applied, setApplied] = React.useState<Settings>(() => loadSettings());
   const [themes, setThemes] = React.useState<SavedTheme[]>(() => loadSavedThemes());
   const [env, setEnv] = React.useState<EnvironmentInfo>(() => detectEnvironment());
+  const [systemDark, setSystemDark] = React.useState(() => prefersDarkScheme());
   const [page, setPage] = React.useState<PageId>("studio");
   const [search, setSearch] = React.useState("");
   const [toast, setToast] = React.useState<ToastMessage | null>(null);
   const [modal, setModal] = React.useState<ModalState>(null);
   const [shareCode, setShareCode] = React.useState("");
+  const [shareTheme, setShareTheme] = React.useState<ThemeConfig | null>(null);
   const [saveName, setSaveName] = React.useState("");
   const [importText, setImportText] = React.useState("");
   const [recording, setRecordingState] = React.useState(false);
@@ -158,13 +161,25 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
   React.useEffect(() => {
     const timer = setTimeout(() => {
       try {
-        applySettings(settings);
+        updateRuntimeSettings(settings, { persist: false });
+        // The extension owns its own module-level runtime; tell it about the
+        // draft too so song/system watchers cannot overwrite the preview with
+        // the last persisted settings.
+        broadcastSettings(settings);
       } catch (error) {
         console.warn("[SpiceForge] live preview failed", error);
       }
     }, 90);
     return () => clearTimeout(timer);
   }, [settings]);
+
+  React.useEffect(() => {
+    const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!media?.addEventListener) return;
+    const handler = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    media.addEventListener("change", handler);
+    return () => media.removeEventListener("change", handler);
+  }, []);
 
   React.useEffect(() => {
     const handler = (event: Event) => {
@@ -353,7 +368,8 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     const restored = cloneSettingsSafe(applied);
     setSettings(restored);
     try {
-      applySettings(restored);
+      updateRuntimeSettings(restored, { persist: false });
+      broadcastSettings(restored);
     } catch {
       /* nothing to paint outside Spotify */
     }
@@ -415,12 +431,14 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
   );
 
   const shareCurrent = React.useCallback(() => {
-    setShareCode(createShareCode(latestSettings.current.activeTheme));
+    const theme = latestSettings.current.activeTheme;
+    setShareTheme(theme);
+    setShareCode(createShareCode(theme));
     setModal({ kind: "share" });
   }, []);
 
   const copyShareCode = React.useCallback(() => {
-    const code = shareCode || createShareCode(latestSettings.current.activeTheme);
+    const code = shareCode || createShareCode(shareTheme ?? latestSettings.current.activeTheme);
     setShareCode(code);
     void copyText(code).then((copied) => {
       notify(
@@ -428,7 +446,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
         copied ? "success" : "error"
       );
     });
-  }, [notify, shareCode]);
+  }, [notify, shareCode, shareTheme]);
 
   const exportTheme = React.useCallback(() => {
     const theme = latestSettings.current.activeTheme;
@@ -453,11 +471,19 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     (id: string) => {
       const saved = themes.find((entry) => entry.id === id);
       if (!saved) return;
+      setShareTheme(saved.theme);
       setShareCode(createShareCode(saved.theme));
       setModal({ kind: "share" });
     },
     [themes]
   );
+
+  const exportShare = React.useCallback(() => {
+    const theme = shareTheme ?? latestSettings.current.activeTheme;
+    const envelope = createEnvelope("theme", { theme });
+    downloadText(`spiceforge-theme-${slugify(theme.name)}.json`, serializeEnvelope(envelope));
+    notify("Theme exported as JSON", "success");
+  }, [notify, shareTheme]);
 
   const exportSaved = React.useCallback(
     (id: string) => {
@@ -532,6 +558,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
 
   const openModal = React.useCallback((next: ModalState) => {
     if (next?.kind === "share") {
+      setShareTheme(latestSettings.current.activeTheme);
       setShareCode(createShareCode(latestSettings.current.activeTheme));
     }
     if (next?.kind === "save-theme") {
@@ -542,6 +569,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
 
   const closeModal = React.useCallback(() => {
     setModal(null);
+    setShareTheme(null);
     setRecordingState(false);
     try {
       setShortcutRecording(false);
@@ -555,7 +583,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     return match?.id ?? null;
   }, [settings.activeTheme]);
 
-  const effectiveTheme = React.useMemo(() => resolveTheme(settings), [settings]);
+  const effectiveTheme = React.useMemo(() => resolveTheme(settings, systemDark), [settings, systemDark]);
 
   const store: DashboardStore = {
     settings,
@@ -606,6 +634,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     shareCurrent,
     copyShareCode,
     exportTheme,
+    exportShare,
     exportSettings,
     exportAll,
     shareSaved,

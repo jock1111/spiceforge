@@ -105,6 +105,7 @@ export function App(): ReactNode {
               type="button"
               className={cx("sf-nav__item", store.page === item.id && "is-active")}
               aria-current={store.page === item.id ? "page" : undefined}
+              aria-label={item.label}
               onClick={() => store.setPage(item.id)}
             >
               <span className="sf-nav__icon">
@@ -122,6 +123,7 @@ export function App(): ReactNode {
             className={cx("sf-rail__toggle", store.settings.enabled && "is-on")}
             onClick={() => store.setEnabled(!store.settings.enabled)}
             aria-pressed={store.settings.enabled}
+            aria-label={store.settings.enabled ? "Turn styling off" : "Turn styling on"}
           >
             <span className="sf-rail__toggle-dot" />
             <span>{store.settings.enabled ? "Styling on" : "Styling off"}</span>

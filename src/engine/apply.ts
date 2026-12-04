@@ -19,7 +19,6 @@ export interface SpicetifyLike {
   Platform?: Record<string, unknown> & { History?: { push?: (route: string) => void } };
   Topbar?: { Button?: new (options: Record<string, unknown>) => unknown };
   React?: unknown;
-  ReactDOM?: unknown;
   [key: string]: unknown;
 }
 
@@ -96,6 +95,7 @@ export function removeAppliedTheme(): void {
   document.getElementById(BACKDROP_ELEMENT_ID)?.remove();
   document.documentElement.removeAttribute(ROOT_ATTRIBUTE);
   document.documentElement.removeAttribute("data-spiceforge-theme");
+  document.documentElement.removeAttribute("data-spiceforge-mods");
 }
 
 export function setRootState(settings: Settings, theme: ThemeConfig): void {

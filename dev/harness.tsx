@@ -259,7 +259,12 @@ async function boot(): Promise<void> {
     // The host must exist before this module evaluates: compat/react.ts reads
     // Spicetify.React at import time so hooks share Spotify's dispatcher.
     const app = await import("../src/app/main.tsx");
-    app.render();
+    // Spicetify mounts the element returned by render(); do the same here so
+    // the harness exercises the production custom-app contract.
+    const element = app.render();
+    const root = document.getElementById("dev-root");
+    if (!root) throw new Error("The harness is missing #dev-root");
+    createRoot(root).render(element);
     applyRequestedPage();
     console.info("[harness] SpiceForge dashboard mounted");
   } catch (error) {

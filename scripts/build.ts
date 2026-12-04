@@ -15,7 +15,14 @@ import { join } from "node:path";
 import { DEFAULT_MODS } from "../src/engine/mods.ts";
 import { buildThemeFolder } from "../src/engine/export-theme.ts";
 import { PRESETS, themeFromPreset } from "../src/engine/presets.ts";
-import { APP_DESCRIPTION, APP_NAME, APP_VERSION, REPO_URL } from "../src/shared/meta.ts";
+import {
+  APP_DESCRIPTION,
+  APP_NAME,
+  APP_VERSION,
+  MANIFEST_ACTIVE_ICON,
+  MANIFEST_ICON,
+  REPO_URL
+} from "../src/shared/meta.ts";
 import { humanSize, walkFiles, type WalkFile } from "./lib.ts";
 import { ensureAssets } from "./make-assets.ts";
 
@@ -83,14 +90,16 @@ themes and settings are kept in Spotify's local storage.
 Uninstalling
 ------------
 1. Quit Spotify.
-2. Remove CustomApps\\spiceforge, Extensions\\spiceforge.js and any
-   Themes\\spiceforge-* folders you installed.
-3. Remove "spiceforge" from custom_apps and "spiceforge.js" from extensions:
-   spicetify config custom_apps ""
-   spicetify config extensions ""
-   (If you had other custom apps or extensions, list them again without
-   SpiceForge instead of clearing the whole value.)
+2. Remove CustomApps\\spiceforge and Extensions\\spiceforge.js. If you copied
+   the optional Themes\\spiceforge-* folders, remove those too.
+3. Remove only SpiceForge's list entries (keep every other app/extension):
+   spicetify config custom_apps spiceforge-
+   spicetify config extensions spiceforge.js-
 4. Run "spicetify apply".
+
+The installer writes a spiceforge-ownership.json manifest and a
+spiceforge-transaction recovery folder. Never edit or delete those while an
+install is running.
 
 To undo every Spicetify patch and return Spotify to its original appearance,
 run "spicetify restore".
@@ -112,6 +121,7 @@ export async function buildAll(): Promise<BuildSummary> {
   const banner = `/*! ${APP_NAME} ${APP_VERSION} | MIT | ${REPO_URL} */`;
 
   // Custom app: IIFE + a classic top-level render() for Spicetify's loader.
+  // Spicetify calls render() and mounts the returned React element itself.
   await build({
     entryPoints: [join(ROOT, "src/app/main.tsx")],
     outfile: join(APP_DIR, "index.js"),
@@ -132,7 +142,7 @@ export async function buildAll(): Promise<BuildSummary> {
     join(APP_DIR, "index.js"),
     `${bundle}
 /* Spicetify custom-app entry point. */
-var render = function () { return SpiceForgeApp.default(); };
+var render = SpiceForgeApp.render;
 window.render = render;
 `
   );
@@ -155,6 +165,8 @@ window.render = render;
   const manifest = {
     name: APP_NAME,
     description: APP_DESCRIPTION,
+    icon: MANIFEST_ICON,
+    "active-icon": MANIFEST_ACTIVE_ICON,
     preview: "preview.png",
     main: "index.js",
     readme: "README.md",

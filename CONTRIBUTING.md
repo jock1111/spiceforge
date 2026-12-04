@@ -26,9 +26,10 @@ bun run dev        # http://127.0.0.1:5178
 ```
 
 The dev server bundles `dev/harness.tsx`, which installs a small demo Spicetify
-host (React, ReactDOM, Config, Player, History, Topbar) and then imports the real
-`src/app/main.tsx`. That means the browser runs the production component tree,
-not a mock. CSS hot-reloads through the SSE endpoint.
+host (React, Config, Player, History, Topbar) and then imports the real
+`src/app/main.tsx`. The harness mounts the element returned by `render()`, the
+same contract Spicetify uses, so the browser runs the production component
+tree, not a mock. CSS hot-reloads through the SSE endpoint.
 
 ## Checks
 
@@ -53,7 +54,7 @@ bun run package    # writes release/SpiceForge-<version>-portable.zip
 | --- | --- |
 | `src/engine/` | Pure logic: colours, presets, CSS compiler, storage, shortcuts, environment detection |
 | `src/app/` | React dashboard (pages, controls, preview, store) |
-| `src/app/compat/react.ts` | Bridge to Spicetify's React/ReactDOM |
+| `src/app/compat/react.ts` | Bridge to Spicetify's React (Spicetify mounts the returned element) |
 | `src/extension/` | Extension entry: boots the runtime and adds the top-bar button |
 | `src/shared/meta.ts` | App identity, routes, storage keys, URLs |
 | `dev/` | Browser harness (not shipped) |

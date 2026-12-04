@@ -82,6 +82,15 @@ describe("shortcut maps", () => {
     expect(map.previous).toBe("Ctrl+Alt+ArrowLeft");
   });
 
+  test("sanitizeShortcutMap resolves a conflict even when the default is taken", () => {
+    const map = sanitizeShortcutMap({
+      openDashboard: "Ctrl+Alt+Space",
+      playPause: "Ctrl+Alt+Space"
+    });
+    expect(new Set(Object.values(map)).size).toBe(SHORTCUTS.length);
+    expect(findShortcutConflicts(map)).toEqual({});
+  });
+
   test("formatChord is human readable", () => {
     expect(formatChord("Ctrl+Alt+F")).toBe("Ctrl + Alt + F");
     expect(formatChord("")).toBe("Unassigned");

@@ -1,11 +1,14 @@
 # Removes SpiceForge from Spicetify and re-applies the client.
 #
-# Default: surgically removes SpiceForge's entries and files, keeping every
-# other Spicetify setting you changed since installing.
+# Default: surgically removes only SpiceForge's entries and owned files,
+# keeping every other Spicetify setting you changed since installing.
 # -Full  : also restores the config snapshot recorded at first install.
 #
-# Exit codes: 0 done, 1 failed, 2 files removed but "spicetify apply" was
-# skipped because Spotify is running.
+# Recovery snapshots and the ownership manifest are kept until "spicetify
+# apply" succeeds, so a failed/skipped restore can be retried safely.
+#
+# Exit codes: 0 done, 1 failed, 2 files/config removed but "spicetify apply"
+# was skipped (Spotify running or CLI unavailable).
 
 [CmdletBinding()]
 param(
@@ -19,62 +22,64 @@ $ErrorActionPreference = 'Stop'
 $logPath = Start-SpiceForgeLog -LogDir $LogDir -Name 'restore.log'
 $exitCode = 0
 
+function Restore-IncompleteInstall {
+    param([Parameter(Mandatory = $true)][string]$Root)
+    $statePath = Join-Path $Root 'state.json'
+    if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) {
+        # No target was changed until the state file was written; discard the
+        # half-written snapshot rather than blocking uninstall forever.
+        Write-Warning "Discarding an incomplete transaction with no state file: $Root"
+        Remove-SpicePathIfPresent -Path $Root
+        return
+    }
+    Write-Warning 'Recovering the previous interrupted SpiceForge installation before removing it.'
+    Restore-SpiceForgeTransaction -Root $Root
+}
+
 try {
     Write-Host 'SpiceForge removal'
     Write-Host ''
 
     $config = Get-SpicetifyConfigPath
     $cli = Find-SpicetifyCli
-
-    $spicetifyDir = ''
-    $originalConfig = ''
-    $markerPath = ''
-    if ($config) {
-        $spicetifyDir = Split-Path -Parent $config
-        $originalConfig = Join-Path $spicetifyDir 'spiceforge-original.ini'
-        $markerPath = Join-Path $spicetifyDir 'spiceforge-original.json'
+    $settingsDir = if ($config) {
+        Split-Path -Parent $config
+    } elseif ($env:APPDATA) {
+        Join-Path $env:APPDATA 'spicetify'
+    } else {
+        ''
     }
 
+    if ($settingsDir) {
+        $transactionRoot = Join-Path $settingsDir 'spiceforge-transaction'
+        if (Test-Path -LiteralPath $transactionRoot -PathType Container) {
+            Restore-IncompleteInstall -Root $transactionRoot
+            $config = Get-SpicetifyConfigPath
+        }
+    }
+
+    $ownershipPath = if ($settingsDir) { Join-Path $settingsDir 'spiceforge-ownership.json' } else { '' }
+    $manifest = $null
+    if ($ownershipPath -and (Test-Path -LiteralPath $ownershipPath -PathType Leaf)) {
+        try {
+            $manifest = Get-Content -LiteralPath $ownershipPath -Raw | ConvertFrom-Json
+        } catch {
+            Write-Warning "Could not read the ownership manifest at $ownershipPath; no theme folders will be removed automatically."
+        }
+    }
+    $ownedThemes = @()
+    if ($manifest -and $manifest.themes) {
+        $ownedThemes = @(Get-SpiceOwnedThemeNames -Manifest $manifest)
+    }
+
+    $originalConfig = if ($settingsDir) { Join-Path $settingsDir 'spiceforge-original.ini' } else { '' }
+    $markerPath = if ($settingsDir) { Join-Path $settingsDir 'spiceforge-original.json' } else { '' }
+
     if ($Full -and $config) {
-        $backupRoot = Join-Path $spicetifyDir 'spiceforge-backup'
-        $restoreFile = ''
-
-        # The durable snapshot outside the backup folder is authoritative.
         if (Test-Path -LiteralPath $originalConfig -PathType Leaf) {
-            $restoreFile = $originalConfig
-        } elseif (Test-Path -LiteralPath $markerPath -PathType Leaf) {
-            try {
-                $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json
-                if ($marker.config -and (Test-Path -LiteralPath ([string]$marker.config) -PathType Leaf)) {
-                    $restoreFile = [string]$marker.config
-                } elseif ($marker.backup) {
-                    $backupConfig = Join-Path ([string]$marker.backup) 'config-xpui.ini'
-                    if (Test-Path -LiteralPath $backupConfig -PathType Leaf) { $restoreFile = $backupConfig }
-                }
-            } catch {
-                Write-Warning "Could not read the install-time snapshot pointer: $markerPath"
-            }
-        }
-
-        if (-not $restoreFile -and (Test-Path -LiteralPath $backupRoot -PathType Container)) {
-            # Old installations only have the pruned backup folder. The oldest
-            # install backup is the closest available original, never the newest
-            # (updates and restores add newer snapshots containing SpiceForge).
-            $candidates = @(Get-ChildItem -LiteralPath $backupRoot -Directory |
-                Where-Object {
-                    (Test-Path -LiteralPath (Join-Path $_.FullName 'config-xpui.ini') -PathType Leaf) -and
-                    ((Get-Content -LiteralPath (Join-Path $_.FullName 'reason.txt') -ErrorAction SilentlyContinue) -eq 'install')
-                } |
-                Sort-Object Name)
-            if ($candidates.Count -gt 0) {
-                $restoreFile = Join-Path $candidates[0].FullName 'config-xpui.ini'
-            }
-        }
-
-        if ($restoreFile) {
             $safety = Backup-SpicetifyConfig -ConfigPath $config -Reason 'pre-restore'
-            Copy-Item -LiteralPath $restoreFile -Destination $config -Force
-            Write-Host "Restored original config: $restoreFile"
+            Copy-Item -LiteralPath $originalConfig -Destination $config -Force
+            Write-Host "Restored original config: $originalConfig"
             Write-Host "Previous config saved:    $safety"
         } else {
             Write-Warning 'No install-time config snapshot was found; keeping the current Spicetify settings.'
@@ -82,43 +87,63 @@ try {
     }
 
     if ($config) {
-        # Safe in both modes: a full restore may predate an update and still
-        # contain SpiceForge's own entries.
-        Update-IniListKey -ConfigPath $config -Key 'custom_apps' -Item 'spiceforge' -Remove
-        Update-IniListKey -ConfigPath $config -Key 'extensions' -Item 'spiceforge.js' -Remove
+        # If the selected theme is one of ours, leave the user on their previous
+        # theme (or Spicetify's base theme) before deleting the folder.
+        $currentTheme = Get-IniValue -ConfigPath $config -Key 'current_theme' -Section 'Setting'
+        $isOwnedCurrent = $ownedThemes -contains $currentTheme
+        if (-not $isOwnedCurrent -and $currentTheme -like 'spiceforge-*') {
+            $isOwnedCurrent = $true
+        }
+        if ($isOwnedCurrent) {
+            $fallback = 'base'
+            if ($manifest -and $manifest.originalCurrentTheme) {
+                $candidate = [string]$manifest.originalCurrentTheme
+                if ($candidate -and $candidate -notlike 'spiceforge-*' -and $ownedThemes -notcontains $candidate) {
+                    $fallback = $candidate
+                }
+            }
+            Set-SpicetifyConfigValue -ConfigPath $config -CliPath $cli -Key 'current_theme' -Value $fallback
+            Write-Host "Selected theme was $currentTheme; switched to $fallback before removal."
+        }
+
+        Remove-SpicetifyArrayItem -ConfigPath $config -CliPath $cli -Key 'custom_apps' -Item 'spiceforge'
+        Remove-SpicetifyArrayItem -ConfigPath $config -CliPath $cli -Key 'extensions' -Item 'spiceforge.js'
         Write-Host 'Removed SpiceForge from custom_apps and extensions.'
     }
 
-    if ($env:APPDATA) {
-        $settingsDir = Join-Path $env:APPDATA 'spicetify'
+    if ($settingsDir) {
         $appTarget = Join-Path $settingsDir 'CustomApps\spiceforge'
         $extensionTarget = Join-Path $settingsDir 'Extensions\spiceforge.js'
         $themesDir = Join-Path $settingsDir 'Themes'
 
         if (Test-Path -LiteralPath $appTarget) {
-            Remove-Item -LiteralPath $appTarget -Recurse -Force
+            Remove-SpicePathIfPresent -Path $appTarget
             Write-Host "Removed $appTarget"
         }
         if (Test-Path -LiteralPath $extensionTarget) {
-            Remove-Item -LiteralPath $extensionTarget -Force
+            Remove-SpicePathIfPresent -Path $extensionTarget
             Write-Host "Removed $extensionTarget"
         }
-        if (Test-Path -LiteralPath $themesDir -PathType Container) {
-            Get-ChildItem -LiteralPath $themesDir -Directory |
-                Where-Object { $_.Name -like 'spiceforge-*' } |
-                ForEach-Object {
-                    Remove-Item -LiteralPath $_.FullName -Recurse -Force
-                    Write-Host "Removed theme $($_.Name)"
-                }
-        }
-    }
 
-    # SpiceForge is being removed, so the next install must pin a fresh
-    # original instead of reusing this installation's snapshot.
-    foreach ($snapshot in @($originalConfig, $markerPath)) {
-        if ($snapshot -and (Test-Path -LiteralPath $snapshot -PathType Leaf)) {
-            Remove-Item -LiteralPath $snapshot -Force
-            Write-Host "Removed install snapshot $snapshot"
+        if (Test-Path -LiteralPath $themesDir -PathType Container) {
+            if ($ownedThemes.Count -eq 0) {
+                $legacyThemes = @(Get-ChildItem -LiteralPath $themesDir -Directory | Where-Object { $_.Name -like 'spiceforge-*' })
+                if ($legacyThemes.Count -gt 0) {
+                    Write-Warning 'No ownership manifest was found. SpiceForge did not delete any theme folders; remove only the SpiceForge folders you recognize if you want them gone.'
+                }
+            } else {
+                foreach ($name in $ownedThemes) {
+                    $target = Join-Path $themesDir $name
+                    $entry = $manifest.themes.PSObject.Properties[$name]
+                    if (-not (Test-Path -LiteralPath $target)) { continue }
+                    if ($entry -and $entry.Value -and $entry.Value.files -and (Test-ThemeFileHashes -ThemePath $target -Expected $entry.Value.files)) {
+                        Remove-SpicePathIfPresent -Path $target
+                        Write-Host "Removed theme $name"
+                    } else {
+                        Write-Warning "Leaving theme '$name' in place because it was modified after installation."
+                    }
+                }
+            }
         }
     }
 
@@ -126,13 +151,17 @@ try {
         $applyCode = Invoke-SpicetifyApply -CliPath $cli
         if ($applyCode -eq 2) {
             Write-Warning 'SpiceForge files were removed, but Spotify is running so the patch was not refreshed.'
-            Write-Host 'Quit Spotify from the tray icon, then run: spicetify apply'
+            Write-Host 'Recovery snapshots were kept. Quit Spotify from the tray icon, then run: spicetify apply'
             $exitCode = 2
         } else {
+            Remove-SpicePathIfPresent -Path $ownershipPath
+            Remove-SpicePathIfPresent -Path $originalConfig
+            Remove-SpicePathIfPresent -Path $markerPath
             Write-Host 'Spotify is back to your other Spicetify settings.'
         }
     } else {
-        Write-Warning 'Spicetify CLI or config not found; files were removed but Spotify was not re-patched.'
+        Write-Warning 'Spicetify CLI or config not found; files were removed but Spotify was not re-patched. Recovery snapshots were kept.'
+        $exitCode = 2
     }
 } catch {
     Write-Host ''

@@ -46,6 +46,7 @@ function percent(value: number, digits = 0): string {
 export function DesignPage(): ReactNode {
   const store = useDashboard();
   const theme = store.settings.activeTheme;
+  const previewTheme = store.effectiveTheme;
   const style = theme.style;
   const background = style.background;
   const sidebar = style.sidebar;
@@ -66,7 +67,7 @@ export function DesignPage(): ReactNode {
     if (imageDraft && !url) store.notify("That image URL is not usable. Use an https:// link.", "error");
   };
 
-  const coverage = describeCoverage(theme);
+  const coverage = describeCoverage(previewTheme);
 
   return (
     <div className="sf-design">
@@ -405,7 +406,7 @@ export function DesignPage(): ReactNode {
           <header className="sf-preview-panel__head">
             <div>
               <span className="sf-eyebrow">Live preview</span>
-              <h2>{theme.name || "Untitled theme"}</h2>
+              <h2>{previewTheme.name || "Untitled theme"}</h2>
             </div>
             <span className={cx("sf-live", store.settings.enabled && "is-on")}>
               <span />
@@ -413,7 +414,7 @@ export function DesignPage(): ReactNode {
             </span>
           </header>
 
-          <SpotifyPreview theme={theme} />
+          <SpotifyPreview theme={previewTheme} />
 
           <div className="sf-preview-panel__stats">
             {coverage.map((row) => (

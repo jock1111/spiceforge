@@ -1,4 +1,4 @@
-SpiceForge 1.0.1
+SpiceForge 1.0.2
 ===============
 
 A theme studio and mod manager for the Spotify desktop client, built on
@@ -20,8 +20,11 @@ What this installer does
     your own %APPDATA%\spicetify folder.
   * Backs up config-xpui.ini to %APPDATA%\spicetify\spiceforge-backup before
     changing anything, and keeps the ten most recent backups.
-  * Registers "spiceforge" in custom_apps and "spiceforge.js" in extensions,
-    preserving everything else that was already registered.
+  * Uses a rollback transaction: if activation or "spicetify apply" fails,
+    the previous app, extension, themes and config are restored automatically.
+  * Registers "spiceforge" in [AdditionalOptions] custom_apps and
+    "spiceforge.js" in [AdditionalOptions] extensions, preserving everything
+    else that was already registered.
   * Runs "spicetify apply" after asking you to close Spotify.
 
 Nothing is downloaded, no account is used, and no telemetry is sent.
@@ -30,9 +33,10 @@ Uninstalling
 ------------
 
 Use Settings > Apps > Installed apps > SpiceForge > Uninstall, or run
-uninstall.exe in the SpiceForge folder. The uninstaller removes SpiceForge's
-  files and registrations, restores the install-time config snapshot if you ask it to,
-and re-applies Spicetify.
+uninstall.exe in the SpiceForge folder. The uninstaller removes only SpiceForge
+files and registrations by default, restores the install-time config snapshot
+only if you explicitly choose that option, and re-applies Spicetify. Recovery
+snapshots are kept until the re-apply succeeds.
 
 To undo every Spicetify patch and return Spotify to its original state, run
 "spicetify restore" in a terminal.

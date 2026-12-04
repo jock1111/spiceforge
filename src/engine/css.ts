@@ -6,6 +6,7 @@
  * SpiceForge emits both, so a generated theme looks identical whether the
  * component uses Spicetify's classic variables or Encore's newer tokens.
  */
+import { APP_VERSION } from "../shared/meta.ts";
 import { darken, isDarkColor, mix, rgba, rgbTriplet } from "./color.ts";
 import { sanitizeImageUrl } from "./storage.ts";
 import type { ModSettings, ThemeConfig, ThemeColors, ThemeStyle } from "./types.ts";
@@ -672,7 +673,7 @@ export function buildThemeCss(
   options: ThemeCssOptions = {}
 ): string {
   const tokens = themeVariables(theme);
-  const version = options.version ?? "1.0.1";
+  const version = options.version ?? APP_VERSION;
   return `/*!
  * SpiceForge ${version} — ${theme.name.replace(/\*\//g, "* /")}
  * Generated at runtime. Edits to this stylesheet are overwritten.

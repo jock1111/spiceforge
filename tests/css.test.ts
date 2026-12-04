@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_MODS } from "../src/engine/mods.ts";
+import { DEFAULT_MODS, MODS } from "../src/engine/mods.ts";
 import { PRESETS, themeFromPreset } from "../src/engine/presets.ts";
 import {
   buildStandaloneThemeCss,
@@ -18,7 +18,12 @@ describe("buildThemeCss", () => {
     expect(css).toContain(":root,");
     expect(css).toContain(".Root__top-container");
     expect(css).toContain(`--spice-main: ${theme.colors.main}`);
-    expect(css).toContain(`--spice-rgb-main: ${theme.colors.main.slice(1)}` === "" ? "" : "--spice-rgb-main:");
+    const rgb = theme.colors.main
+      .slice(1)
+      .match(/.{2}/g)!
+      .map((part) => Number.parseInt(part, 16))
+      .join(", ");
+    expect(css).toContain(`--spice-rgb-main: ${rgb};`);
     expect(css).toContain(`--background-base: ${theme.colors.main}`);
     expect(css).toContain(`--text-base: ${theme.colors.text}`);
     expect(css).toContain("color-scheme: dark");
@@ -50,6 +55,37 @@ describe("buildThemeCss", () => {
     expect(withMods.length).toBeGreaterThan(base.length);
     expect(withMods).toContain("enabled mods");
     expect(withMods).toContain(".Root__now-playing-bar");
+  });
+
+  test("every one of the 14 mods is represented and emits its own CSS layer", () => {
+    expect(MODS).toHaveLength(14);
+    expect(new Set(MODS.map((mod) => mod.id)).size).toBe(14);
+    const markers: Record<string, string> = {
+      compact: "/* compact */",
+      sidebar: "/* refined sidebar */",
+      miniPlayer: "/* floating mini player */",
+      hideTopBar: "/* hide top bar */",
+      hideRightSidebar: "/* hide right sidebar */",
+      hideNowPlaying: "/* hide player bar */",
+      hideLyrics: "/* hide lyrics button */",
+      fullscreenPlus: "/* cinematic fullscreen */",
+      progressBar: "/* signature progress bar */",
+      artworkBackdrop: "/* artwork backdrop */",
+      playlistPlus: "/* playlist glow-up */",
+      artworkGlow: "/* artwork glow */",
+      motion: "/* subtle motion */"
+    };
+    for (const mod of MODS) {
+      if (mod.id === "shortcuts") {
+        // The shortcuts mod controls a runtime listener, not a CSS layer.
+        expect(buildThemeCss(theme, { ...DEFAULT_MODS, shortcuts: true })).toBe(
+          buildThemeCss(theme, DEFAULT_MODS)
+        );
+        continue;
+      }
+      const css = buildThemeCss(theme, { ...DEFAULT_MODS, [mod.id]: true });
+      expect(css, `${mod.id} did not emit CSS`).toContain(markers[mod.id]!);
+    }
   });
 
   test("refined sidebar changes the sidebar, not just a switch", () => {

@@ -1,5 +1,5 @@
 export const APP_NAME = "SpiceForge";
-export const APP_VERSION = "1.0.1";
+export const APP_VERSION = "1.0.2";
 export const APP_TAGLINE = "Forge Spotify into your own.";
 export const APP_DESCRIPTION =
   "A polished theme studio and mod manager for the Spotify desktop app, built on Spicetify.";

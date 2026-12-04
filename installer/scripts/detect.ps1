@@ -11,6 +11,8 @@ $ErrorActionPreference = 'Stop'
 $spotify = Find-SpotifyExe
 $cli = Find-SpicetifyCli
 $config = Get-SpicetifyConfigPath
+$spotifyVersion = Get-SpotifyVersion -SpotifyPath $spotify
+$spicetifyVersion = if ($cli) { Get-SpicetifyVersion -CliPath $cli } else { $null }
 $customApps = ''
 $extensions = ''
 $appInstalled = $false
@@ -26,7 +28,9 @@ if ($config) {
 $result = [pscustomobject]@{
     generatedAt        = (Get-Date).ToString('o')
     spotify            = $spotify
+    spotifyVersion     = if ($spotifyVersion) { $spotifyVersion.ToString() } else { $null }
     spicetify          = $cli
+    spicetifyVersion   = if ($spicetifyVersion) { $spicetifyVersion.ToString() } else { $null }
     config             = $config
     customApps         = $customApps
     extensions         = $extensions
@@ -45,12 +49,14 @@ if ($Json) {
 Write-Host 'SpiceForge environment'
 Write-Host '----------------------'
 if ($spotify) {
-    Write-Host "[OK]      Spotify:   $spotify"
+    $versionText = if ($spotifyVersion) { " ($spotifyVersion)" } else { '' }
+    Write-Host "[OK]      Spotify:   $spotify$versionText"
 } else {
     Write-Host '[MISSING] Spotify:   not found in the usual locations'
 }
 if ($cli) {
-    Write-Host "[OK]      Spicetify: $cli"
+    $versionText = if ($spicetifyVersion) { " ($spicetifyVersion)" } else { '' }
+    Write-Host "[OK]      Spicetify: $cli$versionText"
 } else {
     Write-Host '[MISSING] Spicetify: CLI not found'
 }

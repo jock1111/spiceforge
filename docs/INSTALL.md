@@ -32,13 +32,17 @@ cannot be patched by Spicetify.
    If something is missing, the installer explains what to install and asks
    before continuing. It can open the official download pages for you.
 4. Choose **Install**. The installer:
-   - copies the app, extension and ten native theme exports into your Spicetify
-     folder;
+   - writes the app, extension and ten native theme exports into your Spicetify
+     folder through a rollback transaction;
    - backs up `config-xpui.ini` to
      `%APPDATA%\spicetify\spiceforge-backup\<timestamp>\`;
-   - adds `spiceforge` to `custom_apps` and `spiceforge.js` to `extensions`,
-     keeping every existing entry;
-   - runs `spicetify apply` when Spotify is closed.
+   - adds `spiceforge` to `[AdditionalOptions] custom_apps` and
+     `spiceforge.js` to `[AdditionalOptions] extensions`, using the official
+     `spicetify config` syntax and keeping every existing entry;
+   - records the installed theme files and their SHA-256 hashes in
+     `spiceforge-ownership.json`;
+   - runs `spicetify apply` when Spotify is closed. If copying or applying
+     fails, it restores the previous config and files automatically.
 5. If Spotify was running, the installer says so instead of killing it. Quit
    Spotify from the tray icon and run:
 
@@ -96,9 +100,11 @@ into `%APPDATA%\spicetify` and choosing **Merge** is enough.
 ## Updating
 
 Run the new installer over the old one, or repeat the manual steps. The
-installer replaces only SpiceForge's own folders, keeps your other Spicetify
-custom apps and extensions, and takes a fresh config backup before changing
-anything. Saved themes and settings are untouched.
+installer replaces only SpiceForge's own folders and unmodified owned theme
+exports, keeps your other Spicetify custom apps and extensions, and takes a
+fresh config backup before changing anything. If you edited a native
+`spiceforge-*` theme yourself, the installer leaves that folder alone rather
+than overwriting it. Saved themes and settings are untouched.
 
 ## Uninstall
 
@@ -108,15 +114,23 @@ Open **Settings → Apps → Installed apps → SpiceForge → Uninstall**, or r
 The uninstaller asks whether to restore the config backup taken at install
 time:
 
-- **No**: removes SpiceForge's files and its two config entries, keeping any
-  other Spicetify changes you made since. This is the safe choice if you
-  customized Spicetify after installing SpiceForge.
-- **Yes** (the default button): also restores the `config-xpui.ini` snapshot recorded during the
+- **No** (the default button): removes only SpiceForge's files and config
+  entries, keeping any other Spicetify changes you made since. This is the safe
+  choice if you customized Spicetify after installing SpiceForge.
+- **Yes**: also restores the `config-xpui.ini` snapshot recorded during the
   first SpiceForge install, returning Spicetify to its state before SpiceForge
   was installed. Updates and earlier restores never overwrite that snapshot. A
   safety copy of your current config is saved first.
 
-Either way the uninstaller re-applies Spicetify, unless Spotify is running.
+If a SpiceForge native theme is currently selected, the uninstaller switches
+back to the theme that was selected before installation (or Spicetify's base
+theme) before deleting the folder. Theme folders that were modified after
+installation are left in place with a warning. Only the entries in
+`spiceforge-ownership.json` are considered owned.
+
+Recovery snapshots and the ownership manifest are kept until `spicetify apply`
+succeeds. If Spotify is running, quit it and run `spicetify apply`, then run
+the uninstaller again to finish cleanup.
 
 ### Remove SpiceForge styling without uninstalling
 
@@ -144,7 +158,9 @@ data folder is kept.
 | `%APPDATA%\spicetify\Extensions\spiceforge.js` | Startup extension and top-bar button |
 | `%APPDATA%\spicetify\Themes\spiceforge-*` | Native `color.ini` + `user.css` exports |
 | `%APPDATA%\spicetify\spiceforge-backup` | Timestamped config backups, newest 10 kept |
-| `%APPDATA%\spicetify\spiceforge-original.ini` | Durable first-install snapshot used by a full restore; removed on uninstall |
+| `%APPDATA%\spicetify\spiceforge-original.ini` | Durable first-install snapshot used by a full restore; removed only after a successful uninstall apply |
+| `%APPDATA%\spicetify\spiceforge-ownership.json` | Hash-checked record of the app, extension and theme files SpiceForge owns |
+| `%APPDATA%\spicetify\spiceforge-transaction` | In-progress install snapshot; automatically restored after an interruption |
 | `%APPDATA%\spicetify\config-xpui.ini` | Spicetify config SpiceForge edits |
 
 ## Troubleshooting
@@ -169,6 +185,9 @@ once, confirm Spotify is patched, then re-run the installer.
 
 - Spotify was probably running. Quit it from the tray icon and run
   `spicetify apply`.
+- If activation failed, the installer should have restored your previous
+  config. Check `activate.log` for the exact `spicetify` error and whether the
+  rollback completed.
 - Check that **Apply SpiceForge styling** is on in the Studio page.
 - Open the **About** page: it lists which Spotify surfaces were found. Missing
   surfaces mean Spotify changed its DOM; update Spicetify and SpiceForge.

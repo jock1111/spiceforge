@@ -174,6 +174,9 @@ describe("settings persistence", () => {
     b.enabled = false;
     b.mods.motion = true;
     expect(settingsEqual(a, b)).toBe(false);
+    b.mods.motion = false;
+    b.activeTheme.name = "Renamed";
+    expect(settingsEqual(a, b)).toBe(false);
   });
 
   test("themesEqual ignores name and timestamps", () => {
@@ -286,6 +289,10 @@ describe("import/export", () => {
   test("rejects unrelated JSON and oversized input", () => {
     expect(parseImport("{}")).toBeNull();
     expect(parseImport('{"hello":"world"}')).toBeNull();
+    expect(parseImport('{"app":"SpiceForge","kind":"settings"}')).toBeNull();
+    expect(parseImport('{"app":"SpiceForge","kind":"theme"}')).toBeNull();
+    expect(parseImport('{"app":"SpiceForge","kind":"themes"}')).toBeNull();
+    expect(parseImport('{"app":"SpiceForge","kind":"unknown"}')).toBeNull();
     expect(parseImport("x".repeat(600 * 1024))).toBeNull();
     expect(parseImport("")).toBeNull();
   });

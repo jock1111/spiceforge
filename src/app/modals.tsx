@@ -59,7 +59,7 @@ function ShareModal(): ReactNode {
       onClose={store.closeModal}
       footer={
         <>
-          <Button variant="ghost" onClick={store.exportTheme} icon="download">
+          <Button variant="ghost" onClick={store.exportShare} icon="download">
             Download JSON
           </Button>
           <Button variant="primary" icon="copy" onClick={store.copyShareCode}>

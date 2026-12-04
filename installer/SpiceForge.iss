@@ -1,10 +1,10 @@
 ; SpiceForge installer (Inno Setup 6).
 ;
 ; Compile with scripts/build-installer.ts, or directly:
-;   ISCC /DMyAppVersion=1.0.1 /DPayloadDir=..\dist /DOutDir=..\release SpiceForge.iss
+;   ISCC /DMyAppVersion=1.0.2 /DPayloadDir=..\dist /DOutDir=..\release SpiceForge.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.1"
+  #define MyAppVersion "1.0.2"
 #endif
 #ifndef PayloadDir
   #define PayloadDir "..\dist"
@@ -326,12 +326,12 @@ begin
   else if ResultCode <> 0 then
   begin
     if WizardSilent then
-      Log('SpiceForge activation failed. See ' + ExpandConstant('{app}\logs\activate.log'))
+      Log('SpiceForge activation failed and was rolled back. See ' + ExpandConstant('{app}\logs\activate.log'))
     else
-      MsgBox('SpiceForge was installed, but activating it in Spotify failed.' + #13#10#13#10 +
+      MsgBox('SpiceForge activation failed. The installer restored your previous Spicetify files and config.' + #13#10#13#10 +
         ReadLogTail(ExpandConstant('{app}\logs\activate.log')) + #13#10#13#10 +
         'Full log: ' + ExpandConstant('{app}\logs\activate.log') + #13#10 +
-        'Retry later with activate.ps1 in the SpiceForge scripts folder.',
+        'You can close Spotify completely and try again.',
         mbError, MB_OK);
   end
   else
@@ -355,9 +355,10 @@ begin
 
   FullRestore := False;
   if not UninstallSilent then
-    FullRestore := MsgBox('Also restore the Spicetify config backup taken when SpiceForge was installed?' + #13#10 + #13#10 +
-      'Choose No to remove only SpiceForge and keep the Spicetify settings you changed since then.',
-      mbConfirmation, MB_YESNO) = IDYES;
+    FullRestore := MsgBox('Also restore the Spicetify config snapshot from the first install?' + #13#10 + #13#10 +
+      'No (recommended): remove only SpiceForge and keep the Spicetify settings you changed since installing.' + #13#10 +
+      'Yes: restore the original config and discard those later changes.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 
   Parameters :=
     '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\restore.ps1') + '"' +
