@@ -20,7 +20,6 @@ jobs:
         shell: bash
         run: |
           python - <<'PY'
-          import re
           from pathlib import Path
 
           path = Path('installer/scripts/common.ps1')
@@ -53,13 +52,13 @@ jobs:
 
           test_path = Path('tests/powershell-installer.test.ts')
           test_text = test_path.read_text(encoding='utf-8')
+          test_text = test_text.replace('JSON.parse(', 'readJson(')
           test_helper = '''function readJson(text: string): unknown {
             return JSON.parse(text.replace(/^\\uFEFF/, ""));
           }
 
           '''
           test_text = test_text.replace('async function configText', test_helper + 'async function configText', 1)
-          test_text = re.sub(r'JSON\\.parse\\(\\s*await readFile\\(', 'readJson(await readFile(', test_text)
           test_path.write_text(test_text, encoding='utf-8', newline='')
           PY
           git diff -- installer/scripts/common.ps1 tests/powershell-installer.test.ts
