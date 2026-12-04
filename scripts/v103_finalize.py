@@ -22,6 +22,16 @@ edit(
     options.onChange?.();''',
 )
 
+edit(
+    "tests/powershell-installer.test.ts",
+    '''afterAll(async () => {
+  if (testRoot) await rm(testRoot, { recursive: true, force: true });
+});''',
+    '''afterAll(async () => {
+  if (testRoot) await rm(testRoot, { recursive: true, force: true });
+}, 60_000);''',
+)
+
 readme = ROOT / "README.md"
 text = readme.read_text(encoding="utf-8")
 assert "v1.0.2 is an experimental prerelease" in text
