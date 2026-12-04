@@ -31,7 +31,10 @@ jobs:
         run: |
           set -euo pipefail
           unzip -o /tmp/spiceforge-source.zip -d .
-          rm -f .github/workflows/bootstrap.yml
+          # GITHUB_TOKEN may not create or update workflow files. Import the
+          # source first; ci.yml and release.yml are added through the API.
+          rm -f .github/workflows/ci.yml .github/workflows/release.yml
+          git restore .github/workflows/bootstrap.yml
           git config user.name "SpiceForge import"
           git config user.email "actions@users.noreply.github.com"
           git add -A
