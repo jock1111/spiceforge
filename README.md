@@ -257,7 +257,7 @@ your machine under `%LOCALAPPDATA%\SpiceForge\logs`.
 
 Checked in this repository:
 
-- `bun run check` — TypeScript typecheck, **98 Bun tests** across 10 files, and the production build.
+- `bun run check` — TypeScript typecheck, **99 Bun tests** across 10 files, and the production build.
 - `bun run package` — portable ZIP and all **10 native Spicetify theme folders** generated.
 - `bun run installer` — the Inno Setup script compiles; the PowerShell activation, detection and restore scripts are included but were not executed.
 - The browser harness was run at 431×820 and the five screenshots in `docs/screenshots/` were visually reviewed. The harness imports the source entry point, not the packaged `dist` bundle.
