@@ -109,5 +109,24 @@ describe("privacy and docs", () => {
   test("changelog starts with the current release", async () => {
     const changelog = await read("CHANGELOG.md");
     expect(changelog).toContain("## [1.0.0]");
+    expect(changelog).toContain("## [1.0.1]");
+  });
+
+  test("privacy text discloses the artwork request", async () => {
+    for (const file of [
+      "README.md",
+      "CHANGELOG.md",
+      "src/app/pages/studio.tsx",
+      "src/app/pages/about.tsx",
+      "src/shared/meta.ts",
+      "scripts/build.ts"
+    ]) {
+      const text = (await read(file)).toLowerCase();
+      expect(text).not.toContain("nothing leaves this computer");
+      expect(text).not.toContain("never sends data anywhere");
+      expect(text).not.toContain("nothing here talks to the network");
+      expect(text).not.toContain("no data leaves the machine");
+    }
+    expect(await read("scripts/build.ts")).toContain("cover art");
   });
 });

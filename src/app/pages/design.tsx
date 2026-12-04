@@ -98,7 +98,7 @@ export function DesignPage(): ReactNode {
               </div>
             </div>
             <div className="sf-identity__actions">
-              <Button size="sm" icon="undo" onClick={store.resetThemeToPreset} title="Reset every control to the preset">
+              <Button size="sm" icon="undo" onClick={() => store.openModal({ kind: "confirm-reset" })} title="Reset every control to the preset">
                 Reset
               </Button>
               <Button size="sm" icon="bookmark" onClick={() => store.openModal({ kind: "save-theme" })}>

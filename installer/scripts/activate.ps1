@@ -12,7 +12,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$PayloadDir,
     [string]$LogDir = '',
-    [string]$AppVersion = '1.0.0'
+    [string]$AppVersion = '1.0.1'
 )
 
 $ErrorActionPreference = 'Stop'

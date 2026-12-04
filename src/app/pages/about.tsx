@@ -23,7 +23,7 @@ const EXCLUDED = [
   "DRM, audio or download manipulation",
   "Premium unlocking or account changes",
   "Spotify credentials or cookies",
-  "Telemetry, analytics or remote calls",
+  "Telemetry, analytics or SpiceForge-operated servers",
   "Editing Spotify binaries outside Spicetify",
   "Admin rights or machine-wide changes"
 ];
@@ -182,8 +182,8 @@ export function AboutPage(): ReactNode {
               <strong>Uninstall SpiceForge</strong>
               <p>
                 Open Windows Settings → Apps → Installed apps → {APP_NAME} → Uninstall, or re-run the
-                installer. The uninstaller removes the custom app and extension, restores the Spicetify
-                config from its backup and re-applies.
+                installer. The uninstaller removes the custom app and extension, asks whether to restore
+                the Spicetify config from its backup, and re-applies.
               </p>
             </div>
           </li>

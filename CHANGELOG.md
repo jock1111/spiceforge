@@ -8,6 +8,19 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
 
 Nothing yet.
 
+## [1.0.1] - 2026-12-04
+
+### Fixed
+
+- Privacy wording in the dashboard, About page and generated README now
+  discloses that the optional artwork backdrop loads the current cover art.
+- The Shortcuts page now says when draft shortcut changes still require
+  **Apply changes**, instead of claiming the listener is already active.
+- The Designer's **Reset** button now opens the existing confirmation dialog
+  instead of discarding the draft immediately.
+- The About page no longer implies that uninstalling always restores the
+  Spicetify config backup.
+
 ## [1.0.0] - 2026-12-03
 
 ### Added
@@ -44,7 +57,10 @@ Nothing yet.
 - SpiceForge never bundles React; it uses the React instance Spicetify exposes
   so hooks share Spotify's dispatcher.
 - Settings are stored in Spotify's localStorage under `spiceforge.settings.v1`
-  and `spiceforge.saved-themes.v1`. No data leaves the machine.
+  and `spiceforge.saved-themes.v1`; settings and themes are never uploaded.
+  The only outbound requests are user-provided background images and, when
+  Artwork backdrop is enabled, the current cover art.
 
-[Unreleased]: https://github.com/jock1111/spiceforge/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/jock1111/spiceforge/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.1
 [1.0.0]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.0

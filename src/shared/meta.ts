@@ -1,11 +1,11 @@
 export const APP_NAME = "SpiceForge";
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.0.1";
 export const APP_TAGLINE = "Forge Spotify into your own.";
 export const APP_DESCRIPTION =
   "A polished theme studio and mod manager for the Spotify desktop app, built on Spicetify.";
 
 export const SAFE_MODE_NOTE =
-  "SpiceForge only writes a stylesheet and local preferences. Nothing leaves this computer.";
+  "SpiceForge only writes a stylesheet and local preferences. Settings stay on this computer.";
 
 /** Update this if you publish the repository under a different account or name. */
 export const REPO_OWNER = "jock1111";

@@ -281,8 +281,9 @@ export function StudioPage(): ReactNode {
           <strong>Safe by design.</strong>
           <p>
             SpiceForge only writes a stylesheet and a settings object. It does not touch Spotify binaries,
-            audio, DRM, accounts or ads, and it never sends data anywhere. Uninstalling restores the original
-            client through Spicetify.
+            audio, DRM, accounts or ads. The only outbound requests are images you choose and, when
+            Artwork backdrop is on, the current cover art. Uninstalling asks whether to restore the
+            Spicetify config, then re-applies.
           </p>
         </div>
       </section>

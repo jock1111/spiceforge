@@ -672,7 +672,7 @@ export function buildThemeCss(
   options: ThemeCssOptions = {}
 ): string {
   const tokens = themeVariables(theme);
-  const version = options.version ?? "1.0.0";
+  const version = options.version ?? "1.0.1";
   return `/*!
  * SpiceForge ${version} — ${theme.name.replace(/\*\//g, "* /")}
  * Generated at runtime. Edits to this stylesheet are overwritten.

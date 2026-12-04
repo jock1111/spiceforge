@@ -16,6 +16,17 @@ export function ShortcutsPage(): ReactNode {
   const conflicts = findShortcutConflicts(store.settings.shortcuts);
   const conflictIds = new Set(Object.values(conflicts).flat());
   const modOn = store.settings.mods.shortcuts;
+  const appliedShortcuts = store.applied.mods.shortcuts;
+  const shortcutsDirty =
+    modOn !== appliedShortcuts ||
+    JSON.stringify(store.settings.shortcuts) !== JSON.stringify(store.applied.shortcuts);
+  const shortcutDescription = !appliedShortcuts
+    ? modOn
+      ? "Apply changes to start listening for these chords."
+      : "Turn this on to activate the map below."
+    : shortcutsDirty
+      ? "The applied chords are still active. Apply changes to switch to this draft."
+      : "Listening for your chords while Spotify is focused.";
 
   return (
     <div className="sf-stack">
@@ -51,13 +62,9 @@ export function ShortcutsPage(): ReactNode {
           checked={modOn}
           onChange={(value) => store.setMod("shortcuts", value)}
           label="Enable custom shortcuts"
-          description={
-            modOn
-              ? "Listening for your chords while Spotify is focused."
-              : "Turn this on to activate the map below."
-          }
+          description={shortcutDescription}
         />
-        {!store.settings.enabled ? (
+        {!store.settings.enabled && appliedShortcuts ? (
           <Badge tone="warn">Styling is off — shortcuts still work independently</Badge>
         ) : null}
       </section>

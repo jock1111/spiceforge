@@ -43,7 +43,8 @@ SpiceForge route.
 - The companion extension (\`Extensions/spiceforge.js\`) boots your saved theme
   when Spotify starts, before the dashboard is opened.
 
-Nothing here talks to the network. Settings live in Spotify's localStorage.
+Settings live in Spotify's localStorage. The only outbound requests are images
+you choose and, when the artwork backdrop is enabled, the current cover art.
 
 Source and issues: ${REPO_URL}
 `;

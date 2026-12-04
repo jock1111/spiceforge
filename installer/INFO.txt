@@ -1,4 +1,4 @@
-SpiceForge 1.0.0
+SpiceForge 1.0.1
 ===============
 
 A theme studio and mod manager for the Spotify desktop client, built on
