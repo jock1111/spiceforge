@@ -108,10 +108,10 @@ Open **Settings → Apps → Installed apps → SpiceForge → Uninstall**, or r
 The uninstaller asks whether to restore the config backup taken at install
 time:
 
-- **No** (default): removes SpiceForge's files and its two config entries,
-  keeping any other Spicetify changes you made since. This is the safe choice
-  if you customized Spicetify after installing SpiceForge.
-- **Yes**: also restores the `config-xpui.ini` snapshot recorded during the
+- **No**: removes SpiceForge's files and its two config entries, keeping any
+  other Spicetify changes you made since. This is the safe choice if you
+  customized Spicetify after installing SpiceForge.
+- **Yes** (the default button): also restores the `config-xpui.ini` snapshot recorded during the
   first SpiceForge install, returning Spicetify to its state before SpiceForge
   was installed. Updates and earlier restores never overwrite that snapshot. A
   safety copy of your current config is saved first.

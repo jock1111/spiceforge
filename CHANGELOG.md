@@ -18,7 +18,7 @@ Nothing yet.
 - Theme studio with ten paired dark/light presets: Midnight Forge, Frost,
   Obsidian, Porcelain, Aurora Glass, Daylight Glass, Neon Grid, Sakura Neon,
   Sunset Drive and Meadow Dawn.
-- Design controls for all 18 Spicetify colour tokens, accent swatches, seven
+- Design controls for all 18 Spicetify colour tokens, accent swatches, eight
   font stacks, type scale, letter spacing, corner radius, density,
   transparency, blur, artwork shape, play-button shape, sidebar style and width.
 - Backgrounds: solid colour, angled gradient, or a dimmed/blurred image from a

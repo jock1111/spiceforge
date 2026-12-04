@@ -224,8 +224,10 @@ SpiceForge is appearance-only, on purpose:
 - No telemetry, analytics, remote config or update pings.
 - No administrator rights, machine-wide changes or Spotify binary edits outside
   Spicetify.
-- The only network request the app itself can make is loading a background image
-  URL **you** paste; that request goes directly from your browser to that host.
+- The only network requests the app itself can make are loading a background
+  image URL **you** paste and, when **Artwork backdrop** is enabled, the current
+  track's cover art. Both go directly from your browser to the image host; no
+  SpiceForge server is involved.
 
 Share codes and exports contain theme values only. The installer logs stay on
 your machine under `%LOCALAPPDATA%\SpiceForge\logs`.
@@ -258,13 +260,14 @@ Checked in this repository:
 - `bun run check` — TypeScript typecheck, **98 Bun tests** across 10 files, and the production build.
 - `bun run package` — portable ZIP and all **10 native Spicetify theme folders** generated.
 - `bun run installer` — the Inno Setup script compiles; the PowerShell activation, detection and restore scripts are included but were not executed.
-- The browser harness was run at 431×820 and the five screenshots in `docs/screenshots/` were visually reviewed.
+- The browser harness was run at 431×820 and the five screenshots in `docs/screenshots/` were visually reviewed. The harness imports the source entry point, not the packaged `dist` bundle.
 - A source scan found no credentials, tokens, `.env` files or telemetry in the project sources.
 
 Still requires verification in a real Spotify client:
 
 - Installing and running `SpiceForge-Setup.exe` end-to-end, including the Inno Setup UI and the PowerShell activation/restore scripts.
 - Loading the custom app and extension in a real Spicetify 2.30+ installation on Windows 10/11.
+- Booting the packaged `dist` bundle itself; the harness exercises the source entry point, not the release bundle.
 - Confirming selector coverage for all 14 mods, the top-bar paintbrush button, shortcuts, live preview and theme application against Spotify 1.2.x.
 - Verifying light/dark Windows theme following and image-background CORS behavior in the desktop client.
 
