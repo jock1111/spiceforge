@@ -210,7 +210,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (testRoot) await rm(testRoot, { recursive: true, force: true });
-});
+}, { timeout: 60_000 });
 
 describe("transactional Spicetify installation", () => {
   test("clean install writes [AdditionalOptions], preserves existing entries and applies", async () => {

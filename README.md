@@ -2,7 +2,7 @@
 
 **Forge Spotify into your own.**
 
-> **v1.0.2 is an experimental prerelease.** The production bundle and installer
+> **v1.0.3 is an experimental prerelease.** The production bundle and installer
 > are tested, but real Spotify/Spicetify integration has not been verified on a
 > live client in this build environment. Read the verification status below
 > before installing.
@@ -267,7 +267,7 @@ your machine under `%LOCALAPPDATA%\SpiceForge\logs`.
 
 Checked in this repository:
 
-- `bun run check` — TypeScript typecheck, **123 Bun tests** across 12 files, and the production build.
+- `bun run check` — TypeScript typecheck, **131 Bun tests** across 13 files, and the production build.
 - `bun run package` — portable ZIP and all **10 native Spicetify theme folders** generated.
 - `bun run installer` — the Inno Setup script compiles; the PowerShell activation, detection and restore scripts are included and covered by functional temporary-directory tests.
 - The production `dist/CustomApps/spiceforge/index.js` bundle is executed in a test and its exported `render()` is checked for a React element with no competing root; its manifest is checked for both icons.

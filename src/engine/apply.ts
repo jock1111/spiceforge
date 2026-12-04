@@ -201,7 +201,9 @@ export function watchArtwork(
     const url = readArtworkUrl();
     if (!url || url === lastUrl) return;
     lastUrl = url;
-    applySettings(settings);
+    // The artwork changed, not the palette. Rebuilding the full stylesheet here
+    // would recalculate every theme token on each song change.
+    updateBackdrop(settings, resolveTheme(settings));
     options.onChange?.();
   };
 
