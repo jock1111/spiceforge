@@ -161,7 +161,12 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
   React.useEffect(() => {
     const timer = setTimeout(() => {
       try {
-        updateRuntimeSettings(settings, { persist: false });
+        const runtimeStarted =
+          (globalThis as { __spiceforgeRuntimeStarted?: boolean }).__spiceforgeRuntimeStarted === true;
+        // The runtime listener paints the broadcast preview. Applying here as
+        // well would compile and inject the same stylesheet twice for every
+        // draft edit.
+        updateRuntimeSettings(settings, { persist: false, apply: !runtimeStarted });
         // The extension owns its own module-level runtime; tell it about the
         // draft too so song/system watchers cannot overwrite the preview with
         // the last persisted settings.

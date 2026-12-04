@@ -86,6 +86,23 @@ function Find-SpicetifyCli {
     return $null
 }
 
+function Stop-SpiceProcessTree {
+    param([System.Diagnostics.Process]$Process)
+    if (-not $Process) { return }
+    $processId = $Process.Id
+    # A .cmd shim starts PowerShell as a child. Process.Kill() only ends the
+    # shim, leaving that child (and its file handles) alive, so end the tree.
+    # PowerShell 7 has the native tree overload; Windows PowerShell 5.1 does
+    # not, so fall back to taskkill there before killing the direct process.
+    try {
+        $Process.Kill($true)
+    } catch {
+        try { & taskkill.exe /PID $processId /T /F 2>$null | Out-Null } catch { }
+        try { if (-not $Process.HasExited) { $Process.Kill() } } catch { }
+    }
+    try { [void]$Process.WaitForExit(5000) } catch { }
+}
+
 function Invoke-SpiceCli {
     param(
         [Parameter(Mandatory = $true)][string]$CliPath,
@@ -139,8 +156,7 @@ function Invoke-SpiceCli {
         $stderrTask = $process.StandardError.ReadToEndAsync()
         $timeoutMs = [Math]::Max(1, $TimeoutSeconds) * 1000
         if (-not $process.WaitForExit($timeoutMs)) {
-            try { $process.Kill() } catch { }
-            try { [void]$process.WaitForExit(5000) } catch { }
+            Stop-SpiceProcessTree -Process $process
             throw "The Spicetify CLI did not finish within $TimeoutSeconds seconds. Close Spotify and retry."
         }
         $stdout = $stdoutTask.GetAwaiter().GetResult()
@@ -155,7 +171,7 @@ function Invoke-SpiceCli {
         }
     } catch {
         if ($process) {
-            try { if (-not $process.HasExited) { $process.Kill() } } catch { }
+            Stop-SpiceProcessTree -Process $process
         }
         throw
     } finally {

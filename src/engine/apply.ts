@@ -273,9 +273,15 @@ function emit(settings: Settings): void {
   }
 }
 
-export function updateRuntimeSettings(next: Settings, options: { persist?: boolean; commit?: boolean } = {}): void {
+export function updateRuntimeSettings(
+  next: Settings,
+  options: { persist?: boolean; commit?: boolean; apply?: boolean } = {}
+): void {
   currentSettings = next;
-  applySettings(next);
+  // Preview updates are broadcast to every bundle in the window. When the
+  // runtime listener is the painter, the dashboard skips its local apply so a
+  // single edit does not compile and inject the same stylesheet twice.
+  if (options.apply !== false) applySettings(next);
   if (options.persist) saveSettings(next);
   if (options.commit) committedSettings = next;
   emit(next);
