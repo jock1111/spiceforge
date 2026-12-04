@@ -1,0 +1,470 @@
+name: V103 fixes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - name: Apply patches
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          DOLLAR = chr(36)
+
+          def edit(path, old, new):
+              p = Path(path)
+              text = p.read_text(encoding='utf-8')
+              assert old in text, f'missing snippet in {path}: {old[:80]}'
+              p.write_text(text.replace(old, new, 1), encoding='utf-8', newline='')
+
+          # 1. Committed settings are separate from draft visual previews.
+          edit('src/engine/apply.ts',
+               'let currentSettings: Settings | null = null;\nconst runtimeListeners',
+               '''let currentSettings: Settings | null = null;
+          let committedSettings: Settings | null = null;
+          const runtimeListeners''')
+
+          edit('src/engine/apply.ts',
+               'export function getRuntimeSettings(): Settings {',
+               '''export interface SettingsBroadcast {
+              settings: Settings;
+              preview?: boolean;
+          }
+
+          /** The last saved/applied state; draft previews never change this. */
+          export function getCommittedSettings(): Settings {
+              if (!committedSettings) committedSettings = loadSettings();
+              return committedSettings;
+          }
+
+          export function markCommittedSettings(settings: Settings): void {
+              committedSettings = settings;
+          }
+
+          export function getRuntimeSettings(): Settings {''')
+
+          edit('src/engine/apply.ts',
+               'export function updateRuntimeSettings(next: Settings, options: { persist?: boolean } = {}): void {\n  currentSettings = next;\n  applySettings(next);\n  if (options.persist) saveSettings(next);\n  emit(next);\n}',
+               'export function updateRuntimeSettings(next: Settings, options: { persist?: boolean; commit?: boolean } = {}): void {\n  currentSettings = next;\n  applySettings(next);\n  if (options.persist) saveSettings(next);\n  if (options.commit) committedSettings = next;\n  emit(next);\n}')
+
+          edit('src/engine/apply.ts',
+               '  currentSettings = loadSettings();\n  applySettings(currentSettings);',
+               '  currentSettings = loadSettings();\n  committedSettings = currentSettings;\n  applySettings(currentSettings);')
+
+          edit('src/engine/apply.ts',
+               '''  const syncFromWindow = (event: Event) => {
+              const detail = (event as CustomEvent<Settings>).detail;
+              if (!detail) return;
+              currentSettings = detail;
+              applySettings(detail);
+              emit(detail);
+              syncShortcutOwner();
+          };''',
+               '''  const syncFromWindow = (event: Event) => {
+              const payload = (event as CustomEvent<Settings | SettingsBroadcast>).detail;
+              if (!payload) return;
+              const broadcast =
+                  typeof payload === 'object' && payload !== null && 'settings' in payload
+                      ? (payload as SettingsBroadcast)
+                      : null;
+              const detail = broadcast ? broadcast.settings : (payload as Settings);
+              const preview = broadcast?.preview === true;
+              currentSettings = detail;
+              if (!preview) committedSettings = detail;
+              applySettings(detail);
+              emit(detail);
+              // Draft previews must not activate or remap global shortcuts.
+              if (!preview) syncShortcutOwner();
+          };''')
+
+          edit('src/engine/apply.ts',
+               '    currentSettings = loadSettings();\n    applySettings(currentSettings);',
+               '    currentSettings = loadSettings();\n    committedSettings = currentSettings;\n    applySettings(currentSettings);')
+
+          edit('src/engine/apply.ts',
+               'export function broadcastSettings(settings: Settings): void {\n  globalThis.dispatchEvent?.(new CustomEvent("spiceforge:settings", { detail: settings }));\n}',
+               'export function broadcastSettings(settings: Settings, options: { preview?: boolean } = {}): void {\n  globalThis.dispatchEvent?.(\n    new CustomEvent("spiceforge:settings", {
+      detail: { settings, preview: options.preview === true } satisfies SettingsBroadcast
+    })
+  );\n}')
+
+          # Runtime owns shortcuts from committed settings, never a draft.
+          edit('src/engine/runtime.ts',
+               '  getRuntimeSettings,\n  getRuntimeTheme,',
+               '  getCommittedSettings,\n  getRuntimeSettings,\n  getRuntimeTheme,')
+
+          edit('src/engine/runtime.ts',
+               'import type { Settings, ShortcutId } from "./types.ts";',
+               'import type { Settings, ShortcutId, ShortcutMap } from "./types.ts";')
+
+          edit('src/engine/runtime.ts',
+               'function syncShortcuts(): void {\n  const settings = getRuntimeSettings();',
+               '''export function getActiveShortcutMap(): ShortcutMap {
+              return getCommittedSettings().shortcuts;
+          }
+
+          function syncShortcuts(): void {
+              const settings = getCommittedSettings();''')
+
+          edit('src/engine/runtime.ts',
+               '      getMap: () => getRuntimeSettings().shortcuts,',
+               '      getMap: () => getActiveShortcutMap(),')
+
+          edit('src/engine/runtime.ts',
+               '  updateRuntimeSettings(clean);\n  broadcastSettings(clean);',
+               '  updateRuntimeSettings(clean, { commit: true });\n  broadcastSettings(clean);')
+
+          edit('src/app/store.ts',
+               '        broadcastSettings(settings);',
+               '        broadcastSettings(settings, { preview: true });')
+
+          edit('src/app/store.ts',
+               '      updateRuntimeSettings(restored, { persist: false });\n      broadcastSettings(restored);',
+               '      updateRuntimeSettings(restored, { persist: false, commit: true });\n      broadcastSettings(restored);')
+
+          # 2. Preserve the recorded pre-install theme across upgrades.
+          edit('installer/scripts/activate.ps1',
+               "    $originalCurrentTheme = Get-IniValue -ConfigPath $config -Key 'current_theme' -Section 'Setting'",
+               '''    $originalCurrentTheme = Get-IniValue -ConfigPath $config -Key 'current_theme' -Section 'Setting'
+              # An upgrade may find a SpiceForge theme selected. Keep the theme the
+              # user had before the first install instead of recording our own.
+              if ($oldManifest -and $oldManifest.originalCurrentTheme) {
+                  $previousOriginal = [string]$oldManifest.originalCurrentTheme
+                  if ($previousOriginal -and $oldThemeNames -notcontains $previousOriginal) {
+                      $originalCurrentTheme = $previousOriginal
+                  }
+              }''')
+
+          # 3. Validate that the recorded fallback theme still exists.
+          edit('installer/scripts/restore.ps1',
+               '    $ownershipPath = if ($settingsDir) { Join-Path $settingsDir \'spiceforge-ownership.json\' } else { \'\' }',
+               '    $themesRoot = if ($settingsDir) { Join-Path $settingsDir \'Themes\' } else { \'\' }\n    $ownershipPath = if ($settingsDir) { Join-Path $settingsDir \'spiceforge-ownership.json\' } else { \'\' }')
+
+          edit('installer/scripts/restore.ps1',
+               '''            $fallback = 'base'
+              if ($manifest -and $manifest.originalCurrentTheme) {
+                  $candidate = [string]$manifest.originalCurrentTheme
+                  if ($candidate -and $candidate -notlike 'spiceforge-*' -and $ownedThemes -notcontains $candidate) {
+                      $fallback = $candidate
+                  }
+              }''',
+               '''            $fallback = 'base'
+              if ($manifest -and $manifest.originalCurrentTheme) {
+                  $candidate = [string]$manifest.originalCurrentTheme
+                  $candidateDir = if ($themesRoot -and $candidate) { Join-Path $themesRoot $candidate } else { '' }
+                  $candidateExists = $candidate -eq 'base' -or (
+                      $candidateDir -and
+                      (Test-Path -LiteralPath $candidateDir -PathType Container) -and
+                      (Test-Path -LiteralPath (Join-Path $candidateDir 'color.ini') -PathType Leaf)
+                  )
+                  if ($candidate -and $ownedThemes -notcontains $candidate -and $candidateExists) {
+                      $fallback = $candidate
+                  } elseif ($candidate) {
+                      Write-Warning "The recorded pre-install theme '$candidate' was not found; using Spicetify's base theme."
+                  }
+              }''')
+
+          # 4. Drain both streams concurrently and enforce a timeout.
+          edit('installer/scripts/common.ps1',
+               '        [string[]]$Arguments = @()\n    )',
+               '        [string[]]$Arguments = @(),\n        [int]$TimeoutSeconds = 120\n    )')
+
+          edit('installer/scripts/common.ps1',
+               '''    $process = [System.Diagnostics.Process]::Start($info)
+              $stdout = $process.StandardOutput.ReadToEnd()
+              $stderr = $process.StandardError.ReadToEnd()
+              $process.WaitForExit()
+              $text = $stdout
+              if ($stderr) {
+                  $text = $text + $stderr
+              }
+              return [pscustomobject]@{
+                  ExitCode = $process.ExitCode
+                  Text     = $text
+              }''',
+               '''    $process = $null
+              try {
+                  $process = [System.Diagnostics.Process]::Start($info)
+                  if (-not $process) {
+                      throw "Could not start the Spicetify CLI at $CliPath."
+                  }
+                  # Read both pipes concurrently. Reading one to completion first
+                  # deadlocks when the child fills the other pipe buffer.
+                  $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+                  $stderrTask = $process.StandardError.ReadToEndAsync()
+                  $timeoutMs = [Math]::Max(1, $TimeoutSeconds) * 1000
+                  if (-not $process.WaitForExit($timeoutMs)) {
+                      try { $process.Kill() } catch { }
+                      try { [void]$process.WaitForExit(5000) } catch { }
+                      throw "The Spicetify CLI did not finish within $TimeoutSeconds seconds. Close Spotify and retry."
+                  }
+                  $stdout = $stdoutTask.GetAwaiter().GetResult()
+                  $stderr = $stderrTask.GetAwaiter().GetResult()
+                  $text = $stdout
+                  if ($stderr) {
+                      $text = $text + $stderr
+                  }
+                  return [pscustomobject]@{
+                      ExitCode = $process.ExitCode
+                      Text     = $text
+                  }
+              } catch {
+                  if ($process) {
+                      try { if (-not $process.HasExited) { $process.Kill() } } catch { }
+                  }
+                  throw
+              } finally {
+                  if ($process) { $process.Dispose() }
+              }''')
+
+          # 5. Explicit release channel; unverified default stays experimental.
+          edit('.github/workflows/release.yml',
+               '        default: "1.0.2"',
+               '        default: "1.0.3"\n      release_channel:\n        description: "experimental keeps the prerelease flag; stable requires real Spotify verification"\n        required: true\n        default: "experimental"\n        type: choice\n        options:\n          - experimental\n          - stable")
+
+          edit('.github/workflows/release.yml',
+               "  RELEASE_TAG: " + DOLLAR + "{{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}",
+               "  RELEASE_TAG: " + DOLLAR + "{{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}\n  RELEASE_CHANNEL: " + DOLLAR + "{{ github.event_name == 'workflow_dispatch' && inputs.release_channel || 'experimental' }}")
+
+          edit('.github/workflows/release.yml',
+               "          prerelease: " + DOLLAR + "{{ env.RELEASE_TAG == 'v1.0.2' }}",
+               "          prerelease: " + DOLLAR + "{{ env.RELEASE_CHANNEL != 'stable' }}")
+
+          edit('.github/workflows/release.yml',
+               '          make_latest: false',
+               "          make_latest: " + DOLLAR + "{{ env.RELEASE_CHANNEL == 'stable' }}")
+
+          # Version and changelog.
+          edit('package.json', '"version": "1.0.2"', '"version": "1.0.3"')
+          edit('src/shared/meta.ts', 'export const APP_VERSION = "1.0.2";', 'export const APP_VERSION = "1.0.3";')
+          edit('installer/scripts/activate.ps1', "[string]$AppVersion = '1.0.2'", "[string]$AppVersion = '1.0.3'")
+
+          edit('CHANGELOG.md',
+               '## [Unreleased]\n\nNothing yet.',
+               '''## [Unreleased]
+
+Nothing yet.
+
+## [1.0.3] - 2026-12-04
+
+**Experimental prerelease:** available tests pass, but real Spotify client integration
+has not been verified yet.
+
+### Fixed
+- Draft theme and shortcut previews no longer update the committed shortcut map;
+  shortcuts only change after Apply.
+- Upgrades preserve the theme selected before the first SpiceForge install instead of
+  recording the currently selected SpiceForge theme.
+- Uninstall validates that the recorded fallback theme exists before selecting it,
+  otherwise it uses Spicetify's base theme.
+- The Spicetify CLI runner drains stdout and stderr concurrently, enforces a timeout,
+  kills and disposes child processes, and reports failures without leaking processes.
+- The release workflow uses an explicit `release_channel`; unverified builds default to
+  experimental and only a stable channel clears the prerelease flag.
+
+### Added
+- Regression tests for draft/committed shortcut separation, upgrade theme preservation,
+  missing fallback themes, CLI timeout/stream draining, and release-channel policy.''')
+
+          edit('CHANGELOG.md',
+               '[Unreleased]: https://github.com/jock1111/spiceforge/compare/v1.0.2...HEAD',
+               '[Unreleased]: https://github.com/jock1111/spiceforge/compare/v1.0.3...HEAD\n[1.0.3]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.3')
+
+          # Mock can exercise both pipes and a slow apply.
+          edit('tests/fixtures/mock-spicetify.ps1',
+               '$configPath = Join-Path $env:APPDATA \'spicetify\\config-xpui.ini\'\n$logPath = $env:SPICEFORGE_MOCK_LOG',
+               '''$configPath = Join-Path $env:APPDATA 'spicetify\\config-xpui.ini'
+          $logPath = $env:SPICEFORGE_MOCK_LOG
+
+          if ($env:SPICEFORGE_MOCK_LARGE_STREAMS -eq '1') {
+              $blob = ('x' * 262144)
+              [Console]::Error.WriteLine($blob)
+              [Console]::Out.WriteLine($blob)
+              exit 0
+          }''')
+
+          # Regression tests for the JavaScript runtime and release policy.
+          Path('tests/v103-regressions.test.ts').write_text('''import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  broadcastSettings,
+  getCommittedSettings,
+  markCommittedSettings,
+  updateRuntimeSettings
+} from "../src/engine/apply.ts";
+import { createDefaultSettings } from "../src/engine/defaults.ts";
+import { getActiveShortcutMap } from "../src/engine/runtime.ts";
+
+const ROOT = join(import.meta.dir, "..");
+
+describe("draft and committed shortcut settings", () => {
+  test("a draft preview changes visuals without activating its shortcuts", () => {
+    const committed = createDefaultSettings();
+    committed.shortcuts.next = "Ctrl+Alt+N";
+    markCommittedSettings(committed);
+
+    const draft = {
+      ...committed,
+      shortcuts: { ...committed.shortcuts, next: "Ctrl+Alt+M" }
+    };
+    updateRuntimeSettings(draft, { persist: false });
+
+    expect(getCommittedSettings().shortcuts.next).toBe("Ctrl+Alt+N");
+    expect(getActiveShortcutMap().next).toBe("Ctrl+Alt+N");
+  });
+
+  test("an explicit commit updates the active shortcut map", () => {
+    const committed = createDefaultSettings();
+    committed.shortcuts.next = "Ctrl+Alt+N";
+    markCommittedSettings(committed);
+    const next = { ...committed, shortcuts: { ...committed.shortcuts, next: "Ctrl+Alt+M" } };
+
+    updateRuntimeSettings(next, { commit: true });
+    expect(getActiveShortcutMap().next).toBe("Ctrl+Alt+M");
+  });
+
+  test("broadcasts mark draft previews so owners do not resync shortcuts", () => {
+    const received: { preview?: boolean }[] = [];
+    const handler = (event: Event) => {
+      received.push((event as CustomEvent<{ preview?: boolean }>).detail);
+    };
+    globalThis.addEventListener("spiceforge:settings", handler);
+    try {
+      const settings = createDefaultSettings();
+      broadcastSettings(settings, { preview: true });
+      broadcastSettings(settings);
+      expect(received.map((entry) => entry.preview)).toEqual([true, false]);
+    } finally {
+      globalThis.removeEventListener("spiceforge:settings", handler);
+    }
+  });
+});
+
+describe("release channel policy", () => {
+  test("the workflow defaults to experimental and does not pin v1.0.2", () => {
+    const workflow = readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8");
+    expect(workflow).toContain("release_channel");
+    expect(workflow).toContain('default: "experimental"');
+    expect(workflow).toContain("RELEASE_CHANNEL");
+    expect(workflow).not.toContain("RELEASE_TAG == 'v1.0.2'");
+    expect(workflow).toContain("prerelease: " + "${{ env.RELEASE_CHANNEL != 'stable' }}");
+  });
+});
+''', encoding='utf-8', newline='')
+
+          # Installer regressions: upgrade preservation, missing fallback, CLI streams/timeout.
+          test_path = Path('tests/powershell-installer.test.ts')
+          test_text = test_path.read_text(encoding='utf-8')
+          marker = 'const MOCK_CLI = join(ROOT, "tests", "fixtures", "mock-spicetify.ps1");'
+          assert marker in test_text
+          test_text = test_text.replace(marker, marker + '\nconst COMMON = join(ROOT, "installer", "scripts", "common.ps1");', 1)
+          test_text += '''
+
+describe("v1.0.3 installer regressions", () => {
+  async function runCliProbe(scenario: Scenario, body: string, extraEnv: Record<string, string> = {}): Promise<RunResult> {
+    const script = join(scenario.root, `probe-${Math.random().toString(36).slice(2)}.ps1`);
+    await writeFile(script, `. '${COMMON}'\n$ErrorActionPreference = 'Stop'\n${body}\n`);
+    return runScript(script, [], scenario, extraEnv);
+  }
+
+  test("an upgrade preserves the theme selected before the first install", async () => {
+    const scenario = await setup("upgrade-original-theme", {
+      config: BASE_CONFIG.replace("current_theme = base", "current_theme = my-theme")
+    });
+    await mkdir(join(scenario.spicetify, "Themes", "my-theme"), { recursive: true });
+    await writeFile(join(scenario.spicetify, "Themes", "my-theme", "color.ini"), "[Base]\\nmain = #abcdef\\n");
+    expect((await install(scenario, {}, "1.0.1")).code).toBe(0);
+    const selected = (await configText(scenario)).replace("current_theme = my-theme", "current_theme = spiceforge-alpha");
+    await writeFile(join(scenario.spicetify, "config-xpui.ini"), selected, "utf8");
+    expect((await install(scenario, {}, "1.0.2")).code).toBe(0);
+
+    const manifest = readJson(await readFile(join(scenario.spicetify, "spiceforge-ownership.json"), "utf8")) as {
+      originalCurrentTheme: string;
+    };
+    expect(manifest.originalCurrentTheme).toBe("my-theme");
+
+    const removed = await uninstall(scenario);
+    expect(removed.code).toBe(0);
+    expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("my-theme");
+    expect(exists(scenario, join("Themes", "my-theme", "color.ini"))).toBe(true);
+  }, 30_000);
+
+  test("uninstall falls back to base when the recorded theme is gone", async () => {
+    const scenario = await setup("missing-fallback-theme", {
+      config: BASE_CONFIG.replace("current_theme = base", "current_theme = ghost-theme")
+    });
+    expect((await install(scenario)).code).toBe(0);
+    const selected = (await configText(scenario)).replace("current_theme = ghost-theme", "current_theme = spiceforge-alpha");
+    await writeFile(join(scenario.spicetify, "config-xpui.ini"), selected, "utf8");
+
+    const removed = await uninstall(scenario);
+    expect(removed.code).toBe(0);
+    expect(removed.stdout).toContain("recorded pre-install theme 'ghost-theme' was not found");
+    expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("base");
+  }, 30_000);
+
+  test("the CLI runner drains large stdout and stderr without deadlocking", async () => {
+    const scenario = await setup("cli-large-streams");
+    const result = await runCliProbe(scenario, `
+$result = Invoke-SpiceCli -CliPath $env:SPICEFORGE_SPICETIFY_CLI -Arguments @('--version') -TimeoutSeconds 20
+[pscustomobject]@{ ok = $true; exit = $result.ExitCode; length = $result.Text.Length } | ConvertTo-Json -Compress
+`, { SPICEFORGE_MOCK_LARGE_STREAMS: "1" });
+    if (result.code !== 0) { console.log("STDOUT:\\n" + result.stdout + "\\nSTDERR:\\n" + result.stderr); }
+    expect(result.code).toBe(0);
+    const probe = readJson(result.stdout) as { ok: boolean; exit: number; length: number };
+    expect(probe.ok).toBe(true);
+    expect(probe.exit).toBe(0);
+    expect(probe.length).toBeGreaterThan(400000);
+  }, 30_000);
+
+  test("the CLI runner times out and kills a stuck process", async () => {
+    const scenario = await setup("cli-timeout");
+    const result = await runCliProbe(scenario, `
+$start = Get-Date
+try {
+    Invoke-SpiceCli -CliPath $env:SPICEFORGE_SPICETIFY_CLI -Arguments @('apply') -TimeoutSeconds 1 | Out-Null
+    [pscustomobject]@{ ok = $true } | ConvertTo-Json -Compress
+} catch {
+    [pscustomobject]@{ ok = $false; message = $_.Exception.Message; elapsedMs = [int]((Get-Date) - $start).TotalMilliseconds } | ConvertTo-Json -Compress
+}
+`, { SPICEFORGE_MOCK_APPLY_SLEEP_MS: "10000" });
+    if (result.code !== 0) { console.log("STDOUT:\\n" + result.stdout + "\\nSTDERR:\\n" + result.stderr); }
+    expect(result.code).toBe(0);
+    const probe = readJson(result.stdout) as { ok: boolean; message: string; elapsedMs: number };
+    expect(probe.ok).toBe(false);
+    expect(probe.message).toContain("did not finish within 1 seconds");
+    expect(probe.elapsedMs).toBeLessThan(8000);
+  }, 30_000);
+});
+'''
+          test_path.write_text(test_text, encoding='utf-8', newline='')
+          PY
+          git diff --stat
+      - name: Typecheck and test
+        run: |
+          bun run typecheck
+          bun test
+      - name: Commit verified fixes
+        if: success()
+        shell: bash
+        run: |
+          git config user.name 'jock11'
+          git config user.email 'mironantonenko2011@gmail.com'
+          git rm .github/workflows/v103-fixes.yml
+          git add package.json src installer tests .github/workflows/release.yml CHANGELOG.md
+          git commit -m 'fix: harden v1.0.3 runtime, installer and release channel'
+          git push
