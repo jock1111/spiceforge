@@ -10,8 +10,8 @@ const APP_DIR = join(DIST, "CustomApps", "spiceforge");
 
 interface FakeElement {
   type: unknown;
-  props: Record<string, unknown> | null;
-  children: unknown[];
+  props: Record<string, unknown>;
+  children?: unknown[];
 }
 
 function fakeDocument() {
@@ -98,10 +98,10 @@ describe("production custom-app bundle", () => {
     const element = render();
     expect(element).toBeDefined();
     expect(typeof element.type).toBe("function");
-    expect(element.props).not.toBeNull();
+    expect(element.props).toBeDefined();
     expect(element.props.children).toBeDefined();
     expect((context.Spicetify as { ReactDOM?: unknown }).ReactDOM).toBeUndefined();
-    const markup = renderToStaticMarkup(element as React.ReactElement);
+    const markup = renderToStaticMarkup(element as unknown as React.ReactElement);
     expect(markup).toContain("SpiceForge");
   });
 
