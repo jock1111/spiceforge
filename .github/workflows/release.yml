@@ -62,14 +62,12 @@ jobs:
             exit 1
           fi
 
-      - name: Guard stable channel
+      - name: Guard stable release channel
         if: env.RELEASE_CHANNEL == 'stable'
         shell: bash
-        env:
-          SPOTIFY_INTEGRATION_VERIFIED: ${{ vars.SPOTIFY_INTEGRATION_VERIFIED }}
         run: |
-          if [ "${SPOTIFY_INTEGRATION_VERIFIED}" != "true" ]; then
-            echo "::error::Stable release blocked. Set the repository variable SPOTIFY_INTEGRATION_VERIFIED=true only after real Spotify integration passes."
+          if [ "${{ vars.SPOTIFY_INTEGRATION_VERIFIED }}" != "true" ]; then
+            echo "::error::Stable releases require the repository variable SPOTIFY_INTEGRATION_VERIFIED=true."
             exit 1
           fi
 
