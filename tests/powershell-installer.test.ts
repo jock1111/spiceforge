@@ -185,6 +185,10 @@ function arrayValue(text: string, key: string): string[] {
     .filter(Boolean);
 }
 
+function readJson(text: string): unknown {
+  return JSON.parse(text.replace(/^\uFEFF/, ""));
+}
+
 async function configText(scenario: Scenario): Promise<string> {
   return readFile(join(scenario.spicetify, "config-xpui.ini"), "utf8");
 }
@@ -211,6 +215,7 @@ describe("transactional Spicetify installation", () => {
   test("clean install writes [AdditionalOptions], preserves existing entries and applies", async () => {
     const scenario = await setup("clean");
     const result = await install(scenario);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     const config = await configText(scenario);
     expect(arrayValue(config, "custom_apps")).toEqual(["marketplace", "other-app", "spiceforge"]);
@@ -236,6 +241,7 @@ describe("transactional Spicetify installation", () => {
       config: BASE_CONFIG.replace("custom_apps = marketplace|other-app", "custom_apps = marketplace|other-app|spiceforge")
     });
     const result = await install(scenario);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     const config = await configText(scenario);
     expect(arrayValue(config, "custom_apps").filter((item) => item === "spiceforge")).toHaveLength(1);
@@ -250,13 +256,14 @@ describe("transactional Spicetify installation", () => {
     await mkdir(join(scenario.spicetify, "Themes", "spiceforge-alpha"), { recursive: true });
     await writeFile(join(scenario.spicetify, "Themes", "spiceforge-alpha", "user.css"), "/* user edit */\n");
     const result = await install(scenario);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Leaving existing theme folder 'spiceforge-alpha'");
     expect(await readFile(join(scenario.spicetify, "Themes", "spiceforge-alpha", "user.css"), "utf8")).toBe(
       "/* user edit */\n"
     );
     expect(exists(scenario, join("Themes", "spiceforge-beta", "user.css"))).toBe(true);
-    const manifest = JSON.parse(
+    const manifest = readJson(
       await readFile(join(scenario.spicetify, "spiceforge-ownership.json"), "utf8")
     ) as { themes: Record<string, unknown> };
     expect(manifest.themes["spiceforge-alpha"]).toBeUndefined();
@@ -268,6 +275,7 @@ describe("transactional Spicetify installation", () => {
     expect((await install(scenario, {}, "1.0.1")).code).toBe(0);
     await writeFile(join(scenario.payload, "Themes", "spiceforge-alpha", "user.css"), "/* upgraded */\n");
     const result = await install(scenario, {}, "1.0.2");
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     const config = await configText(scenario);
     expect(arrayValue(config, "custom_apps").filter((item) => item === "spiceforge")).toHaveLength(1);
@@ -275,7 +283,7 @@ describe("transactional Spicetify installation", () => {
     expect(await readFile(join(scenario.spicetify, "Themes", "spiceforge-alpha", "user.css"), "utf8")).toBe(
       "/* upgraded */\n"
     );
-    const ownership = JSON.parse(
+    const ownership = readJson(
       await readFile(join(scenario.spicetify, "spiceforge-ownership.json"), "utf8")
     ) as { version: string };
     expect(ownership.version).toBe("1.0.2");
@@ -286,6 +294,7 @@ describe("transactional Spicetify installation", () => {
       config: ["[Setting]", "current_theme = base", "custom_apps = legacy-app", "extensions = legacy.js", ""].join("\r\n")
     });
     const result = await install(scenario);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     const config = await configText(scenario);
     expect(arrayValue(config, "custom_apps")).toEqual(["legacy-app", "spiceforge"]);
@@ -297,6 +306,7 @@ describe("transactional Spicetify installation", () => {
   test("falls back to direct config writing when the CLI refuses a config command", async () => {
     const scenario = await setup("cli-noop");
     const result = await install(scenario, { SPICEFORGE_MOCK_CONFIG_NOOP: "1" });
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     const config = await configText(scenario);
     expect(arrayValue(config, "custom_apps")).toContain("spiceforge");
@@ -360,6 +370,7 @@ describe("transactional Spicetify installation", () => {
     expect(exists(scenario, "spiceforge-transaction")).toBe(true);
 
     const result = await uninstall(scenario);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     expect(await configText(scenario)).toBe(before);
     expect(exists(scenario, INSTALLED_APP)).toBe(false);
@@ -438,6 +449,7 @@ describe("surgical and full removal", () => {
     );
 
     const result = await uninstall(scenario);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     const config = await configText(scenario);
     expect(arrayValue(config, "custom_apps")).toEqual(["marketplace", "other-app"]);
@@ -457,6 +469,7 @@ describe("surgical and full removal", () => {
     expect((await install(scenario)).code).toBe(0);
     await writeFile(join(scenario.spicetify, "Themes", "spiceforge-alpha", "user.css"), "/* edited after install */\n");
     const result = await uninstall(scenario);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Leaving theme 'spiceforge-alpha'");
     expect(await readFile(join(scenario.spicetify, "Themes", "spiceforge-alpha", "user.css"), "utf8")).toBe(
@@ -469,7 +482,7 @@ describe("surgical and full removal", () => {
     const scenario = await setup("manifest-traversal");
     expect((await install(scenario)).code).toBe(0);
     const manifestPath = join(scenario.spicetify, "spiceforge-ownership.json");
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+    const manifest = readJson(await readFile(manifestPath, "utf8")) as {
       themes: Record<string, unknown>;
     };
     manifest.themes["..\\outside"] = { files: {} };
@@ -478,6 +491,7 @@ describe("surgical and full removal", () => {
     await writeFile(outside, "must survive\n");
 
     const result = await uninstall(scenario);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Ignoring an invalid theme entry");
     expect(await readFile(outside, "utf8")).toBe("must survive\n");
@@ -506,6 +520,7 @@ describe("surgical and full removal", () => {
     await writeFile(join(scenario.spicetify, "config-xpui.ini"), changed, "utf8");
 
     const result = await uninstall(scenario, {}, true);
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
     expect(result.code).toBe(0);
     const config = await configText(scenario);
     expect(arrayValue(config, "custom_apps")).toEqual(["marketplace", "other-app"]);

@@ -780,6 +780,22 @@ function Invoke-SpicetifyApply {
     return 0
 }
 
+function Get-SpiceFileSha256 {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($Path)
+        try {
+            $bytes = $sha.ComputeHash($stream)
+        } finally {
+            $stream.Dispose()
+        }
+    } finally {
+        $sha.Dispose()
+    }
+    return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
 function Get-ThemeFileHashes {
     param([Parameter(Mandatory = $true)][string]$ThemePath)
     $result = [ordered]@{}
@@ -791,7 +807,7 @@ function Get-ThemeFileHashes {
     $root = (Get-Item -LiteralPath $ThemePath).FullName.TrimEnd('\', '/')
     Get-ChildItem -LiteralPath $root -File -Recurse | ForEach-Object {
         $relative = $_.FullName.Substring($root.Length).TrimStart('\', '/')
-        $result[$relative] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $result[$relative] = Get-SpiceFileSha256 -Path $_.FullName
     }
     return $result
 }
