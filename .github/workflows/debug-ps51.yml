@@ -1,0 +1,24 @@
+name: Debug PS51
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - name: Show failing installer output
+        shell: bash
+        run: |
+          sed -i 's/    expect(result.code).toBe(0);/    if (result.code !== 0) { console.log("STDOUT:\\n" + result.stdout + "\\nSTDERR:\\n" + result.stderr); }\n    expect(result.code).toBe(0);/' tests/powershell-installer.test.ts
+          grep -n -A2 'STDOUT' tests/powershell-installer.test.ts | head -20
+      - run: bun test tests/powershell-installer.test.ts
