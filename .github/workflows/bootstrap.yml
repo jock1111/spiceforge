@@ -17,7 +17,7 @@ jobs:
 
       - name: Apply corrected tree
         run: |
-          unzip -q /tmp/spiceforge.zip -d .
+          unzip -oq /tmp/spiceforge.zip -d .
           git checkout -- .github/workflows
           git config user.name "SpiceForge"
           git config user.email "spiceforge@users.noreply.github.com"
