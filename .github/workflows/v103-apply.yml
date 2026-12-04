@@ -39,7 +39,6 @@ jobs:
           git config user.email 'mironantonenko2011@gmail.com'
           git add package.json src installer tests CHANGELOG.md
           if git diff --cached --quiet; then echo 'already applied'; exit 0; fi
-          git commit -m 'fix: harden v1.0.3 runtime, installer and release channel [skip ci]'
+          git commit -m 'fix: harden v1.0.3 runtime, installer and release channel'
           git checkout -- scripts/v103_patch.py .github/workflows/release.yml
-          git pull --rebase origin main
-          git push
+          git push origin HEAD:refs/heads/v1.0.3-fixes --force
