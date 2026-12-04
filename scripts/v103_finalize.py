@@ -29,7 +29,7 @@ edit(
 });''',
     '''afterAll(async () => {
   if (testRoot) await rm(testRoot, { recursive: true, force: true });
-}, 60_000);''',
+}, { timeout: 60_000 });''' ,
 )
 
 readme = ROOT / "README.md"
