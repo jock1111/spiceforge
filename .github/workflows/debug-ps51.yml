@@ -4,21 +4,61 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   debug:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
-      - name: Show failing installer output
+      - name: Apply PowerShell 5.1 hash fix
         shell: bash
         run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('installer/scripts/common.ps1')
+          text = path.read_text(encoding='utf-8')
+          old = "        $result[$relative] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()"
+          new = "        $result[$relative] = Get-SpiceFileSha256 -Path $_.FullName"
+          assert old in text, 'hash line not found'
+          helper = '''function Get-SpiceFileSha256 {
+              param([Parameter(Mandatory = $true)][string]$Path)
+              $sha = [System.Security.Cryptography.SHA256]::Create()
+              try {
+                  $stream = [System.IO.File]::OpenRead($Path)
+                  try {
+                      $bytes = $sha.ComputeHash($stream)
+                  } finally {
+                      $stream.Dispose()
+                  }
+              } finally {
+                  $sha.Dispose()
+              }
+              return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+          }
+
+          '''
+          marker = 'function Get-ThemeFileHashes {'
+          assert marker in text, 'theme hashes marker not found'
+          text = text.replace(marker, helper + marker, 1)
+          text = text.replace(old, new, 1)
+          path.write_text(text, encoding='utf-8', newline='')
+          PY
+          git diff -- installer/scripts/common.ps1
           sed -i 's/    expect(result.code).toBe(0);/    if (result.code !== 0) { console.log("STDOUT:\\n" + result.stdout + "\\nSTDERR:\\n" + result.stderr); }\n    expect(result.code).toBe(0);/' tests/powershell-installer.test.ts
-          grep -n -A2 'STDOUT' tests/powershell-installer.test.ts | head -20
-      - run: bun test tests/powershell-installer.test.ts
+      - name: Test with Windows PowerShell 5.1
+        run: bun test tests/powershell-installer.test.ts
+      - name: Commit verified fix
+        if: success()
+        shell: bash
+        run: |
+          git config user.name 'jock11'
+          git config user.email 'mironantonenko2011@gmail.com'
+          git add installer/scripts/common.ps1
+          git commit -m 'fix: hash theme files without the Get-FileHash cmdlet'
+          git push
