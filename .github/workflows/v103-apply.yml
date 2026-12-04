@@ -16,7 +16,9 @@ jobs:
         with:
           bun-version: latest
       - name: Repair patch script
-        run: python scripts/fix_changelog_patch.py
+        run: |
+          python scripts/fix_changelog_patch.py
+          python scripts/fix_release_patch.py
       - name: Apply patches
         run: python scripts/v103_patch.py
       - name: Install dependencies
@@ -38,6 +40,5 @@ jobs:
           git add package.json src installer tests CHANGELOG.md
           if git diff --cached --quiet; then echo 'already applied'; exit 0; fi
           git commit -m 'fix: harden v1.0.3 runtime, installer and release channel [skip ci]'
-          git checkout -- .github/workflows/release.yml
           git pull --rebase origin main
           git push
