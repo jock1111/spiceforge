@@ -16,11 +16,13 @@ jobs:
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
-      - name: Apply PowerShell 5.1 hash fix
+      - name: Apply PowerShell 5.1 fixes
         shell: bash
         run: |
           python - <<'PY'
+          import re
           from pathlib import Path
+
           path = Path('installer/scripts/common.ps1')
           text = path.read_text(encoding='utf-8')
           old = "        $result[$relative] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()"
@@ -48,8 +50,19 @@ jobs:
           text = text.replace(marker, helper + marker, 1)
           text = text.replace(old, new, 1)
           path.write_text(text, encoding='utf-8', newline='')
+
+          test_path = Path('tests/powershell-installer.test.ts')
+          test_text = test_path.read_text(encoding='utf-8')
+          test_helper = '''function readJson(text: string): unknown {
+            return JSON.parse(text.replace(/^\\uFEFF/, ""));
+          }
+
+          '''
+          test_text = test_text.replace('async function configText', test_helper + 'async function configText', 1)
+          test_text = re.sub(r'JSON\\.parse\\(\\s*await readFile\\(', 'readJson(await readFile(', test_text)
+          test_path.write_text(test_text, encoding='utf-8', newline='')
           PY
-          git diff -- installer/scripts/common.ps1
+          git diff -- installer/scripts/common.ps1 tests/powershell-installer.test.ts
           sed -i 's/    expect(result.code).toBe(0);/    if (result.code !== 0) { console.log("STDOUT:\\n" + result.stdout + "\\nSTDERR:\\n" + result.stderr); }\n    expect(result.code).toBe(0);/' tests/powershell-installer.test.ts
       - name: Test with Windows PowerShell 5.1
         run: bun test tests/powershell-installer.test.ts
@@ -59,6 +72,6 @@ jobs:
         run: |
           git config user.name 'jock11'
           git config user.email 'mironantonenko2011@gmail.com'
-          git add installer/scripts/common.ps1
-          git commit -m 'fix: hash theme files without the Get-FileHash cmdlet'
+          git add installer/scripts/common.ps1 tests/powershell-installer.test.ts
+          git commit -m 'fix: support Windows PowerShell 5.1 installer tests'
           git push
