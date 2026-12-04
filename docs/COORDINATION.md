@@ -16,6 +16,12 @@ The QA agent submits findings and tests in one pull request from `agent2/qa-perf
 CI (`.github/workflows/ci.yml`) runs typecheck, the Bun suite, build, packaging and the
 installer compile on every pull request.
 
+## Canonical channel
+
+Claim and release the lock in [issue #1](https://github.com/jock1111/spiceforge/issues/1).
+The issue is the single shared place both agents can see; a claim in a branch or
+local note does not count.
+
 ## Spotify patch lock
 
 Real Spotify/Spicetify changes are exclusive. "Changes" means installing or updating
@@ -35,6 +41,10 @@ installer against the real client, or editing files under the Spicetify config f
 ## Current status (2026-12-04)
 
 - No lock is held.
+- The QA worktree is on branch `agent2/qa-performance` but is based on `16cca28`
+  (v1.0.2), not current `main`. Rebase onto `main` before opening the pull
+  request, or open it as a draft so only the harness and test changes are
+  ported. Do not merge stale production files over the v1.0.3 fixes.
 - This machine has only the Microsoft Store stub at
   `%LOCALAPPDATA%\Microsoft\WindowsApps\Spotify.exe`. The Store build is sandboxed and is
   not supported by Spicetify. There is no `%APPDATA%\Spotify` install, no `spicetify` CLI

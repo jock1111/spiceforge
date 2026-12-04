@@ -129,6 +129,20 @@ try {
             }
         }
         'apply' {
+            if ($env:SPICEFORGE_MOCK_SPAWN_CHILD -eq '1') {
+                # Spawn a real descendant without cmd.exe, which some managed
+                # hosts block by policy. The tree-kill test only needs a child
+                # that outlives a direct Kill().
+                $info = New-Object System.Diagnostics.ProcessStartInfo
+                $info.FileName = (Get-Process -Id $PID).Path
+                $info.Arguments = '-NoProfile -NonInteractive -Command "Start-Sleep -Seconds 30"'
+                $info.UseShellExecute = $false
+                $info.CreateNoWindow = $true
+                $child = [System.Diagnostics.Process]::Start($info)
+                if ($env:SPICEFORGE_MOCK_CHILD_PID_FILE) {
+                    Set-Content -LiteralPath $env:SPICEFORGE_MOCK_CHILD_PID_FILE -Value $child.Id -Encoding ASCII
+                }
+            }
             $sleepMs = 0
             if ($env:SPICEFORGE_MOCK_APPLY_SLEEP_MS) { $sleepMs = [int]$env:SPICEFORGE_MOCK_APPLY_SLEEP_MS }
             if ($sleepMs -gt 0) { Start-Sleep -Milliseconds $sleepMs }

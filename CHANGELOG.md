@@ -6,7 +6,20 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+- Draft previews paint the stylesheet once instead of compiling and injecting it
+  twice when the runtime listener is active.
+- Uninstall ignores a traversal-shaped `originalCurrentTheme` value instead of
+  joining it into the `Themes` path.
+- Spicetify CLI timeouts terminate the whole process tree, including `.cmd`
+  shim children, instead of only the direct process.
+- The Inno Setup default version now matches 1.0.3 when compiled without an
+  explicit `MyAppVersion`.
+
+### Added
+- Regression tests for single preview painting, artwork refresh without a
+  stylesheet rebuild, traversal-shaped fallback themes, and process-tree
+  termination.
 
 ## [1.0.3] - 2026-12-04
 

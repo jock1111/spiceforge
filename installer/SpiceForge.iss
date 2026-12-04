@@ -1,10 +1,10 @@
 ; SpiceForge installer (Inno Setup 6).
 ;
 ; Compile with scripts/build-installer.ts, or directly:
-;   ISCC /DMyAppVersion=1.0.2 /DPayloadDir=..\dist /DOutDir=..\release SpiceForge.iss
+;   ISCC /DMyAppVersion=1.0.3 /DPayloadDir=..\dist /DOutDir=..\release SpiceForge.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.2"
+  #define MyAppVersion "1.0.3"
 #endif
 #ifndef PayloadDir
   #define PayloadDir "..\dist"
