@@ -9,7 +9,7 @@ on:
       version:
         description: "Version to release, without the leading v"
         required: true
-        default: "1.0.1"
+        default: "1.0.2"
 
 permissions:
   contents: write
@@ -34,6 +34,12 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Resolve exact release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RELEASE_VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
 
       - name: Verify tag matches package.json
         shell: bash
@@ -61,13 +67,17 @@ jobs:
       - name: Write checksums
         shell: pwsh
         run: |
-          $lines = Get-ChildItem release -File |
-            Where-Object { $_.Name -like "SpiceForge-*" } |
-            Sort-Object Name |
-            ForEach-Object {
-              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-              "$hash  $($_.Name)"
-            }
+          $version = $env:RELEASE_VERSION
+          $files = @(
+            "release/SpiceForge-Setup.exe",
+            "release/SpiceForge-$version-portable.zip"
+          )
+          $lines = foreach ($file in $files) {
+            if (-not (Test-Path $file)) { throw "Missing $file" }
+            $item = Get-Item $file
+            $hash = (Get-FileHash $item.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($item.Name)"
+          }
           $lines | Set-Content -Path release/SHA256SUMS.txt -Encoding ascii
           Get-Content release/SHA256SUMS.txt
 
@@ -77,8 +87,10 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
+          prerelease: ${{ env.RELEASE_TAG == 'v1.0.2' }}
+          make_latest: false
           fail_on_unmatched_files: true
           files: |
             release/SpiceForge-Setup.exe
-            release/SpiceForge-*-portable.zip
+            release/SpiceForge-${{ env.RELEASE_VERSION }}-portable.zip
             release/SHA256SUMS.txt
