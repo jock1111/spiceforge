@@ -1,0 +1,38 @@
+SpiceForge 1.0.0
+===============
+
+A theme studio and mod manager for the Spotify desktop client, built on
+Spicetify.
+
+Before you continue, this PC needs:
+
+  * Spotify for Windows - https://www.spotify.com/download/windows/
+  * Spicetify 2.30 or newer - https://spicetify.app/docs/getting-started
+
+If you have never used Spicetify, install it and run "spicetify backup apply"
+once. SpiceForge installs inside Spicetify; it does not patch Spotify itself.
+
+What this installer does
+------------------------
+
+  * Installs for the current user only. It never asks for administrator rights.
+  * Copies the SpiceForge custom app, extension and native theme exports into
+    your own %APPDATA%\spicetify folder.
+  * Backs up config-xpui.ini to %APPDATA%\spicetify\spiceforge-backup before
+    changing anything, and keeps the ten most recent backups.
+  * Registers "spiceforge" in custom_apps and "spiceforge.js" in extensions,
+    preserving everything else that was already registered.
+  * Runs "spicetify apply" after asking you to close Spotify.
+
+Nothing is downloaded, no account is used, and no telemetry is sent.
+
+Uninstalling
+------------
+
+Use Settings > Apps > Installed apps > SpiceForge > Uninstall, or run
+uninstall.exe in the SpiceForge folder. The uninstaller removes SpiceForge's
+  files and registrations, restores the install-time config snapshot if you ask it to,
+and re-applies Spicetify.
+
+To undo every Spicetify patch and return Spotify to its original state, run
+"spicetify restore" in a terminal.

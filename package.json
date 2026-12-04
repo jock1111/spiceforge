@@ -1,0 +1,40 @@
+{
+  "name": "spiceforge",
+  "version": "1.0.0",
+  "private": false,
+  "description": "A polished, built-in theme studio and mod manager for the Spotify desktop client, powered by Spicetify.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://github.com/jock1111/spiceforge",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jock1111/spiceforge.git"
+  },
+  "keywords": [
+    "spotify",
+    "spicetify",
+    "theme",
+    "customization",
+    "windows",
+    "spicetify-custom-app"
+  ],
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "package": "bun scripts/package.ts",
+    "installer": "bun scripts/build-installer.ts",
+    "assets": "bun scripts/make-assets.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "check": "bun run typecheck && bun test && bun run build"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "esbuild": "^0.25.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.7.2"
+  }
+}

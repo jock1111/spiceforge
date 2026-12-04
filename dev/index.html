@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>SpiceForge · development harness</title>
+    <link rel="stylesheet" href="/dev/shell.css" />
+  </head>
+  <body>
+    <header id="dev-topbar">
+      <div class="dev-brand">
+        <span class="dev-mark" aria-hidden="true"></span>
+        SpiceForge
+        <em>dev harness</em>
+      </div>
+      <div class="dev-hint" id="dev-hint">Browser preview of the real custom-app bundle — no Spotify required.</div>
+      <div class="dev-topbar-actions" id="dev-topbar-actions"></div>
+    </header>
+
+    <!--
+      Deliberately NOT class="Root": detectEnvironment() must report demo mode,
+      so the dashboard never claims it is connected to a Spotify client.
+    -->
+    <main id="dev-root" class="main-view-container__scroll-node-child"></main>
+
+    <footer class="dev-player">
+      <div class="dev-track">
+        <span class="dev-art" id="dev-art" aria-hidden="true"></span>
+        <div class="dev-track-meta">
+          <strong id="dev-track-title">Forge Light</strong>
+          <span id="dev-track-artist">SpiceForge · Signals</span>
+        </div>
+        <button class="dev-like" id="dev-like" type="button" title="Save to Liked Songs" aria-label="Save to Liked Songs">♥</button>
+      </div>
+
+      <div class="dev-transport">
+        <div class="dev-controls">
+          <button class="dev-ctl" id="dev-shuffle" type="button" title="Shuffle" aria-label="Shuffle">⤨</button>
+          <button class="dev-ctl" id="dev-prev" type="button" title="Previous" aria-label="Previous">⏮</button>
+          <button class="dev-ctl dev-ctl--play" id="dev-play" type="button" title="Play / pause" aria-label="Play">▶</button>
+          <button class="dev-ctl" id="dev-next" type="button" title="Next" aria-label="Next">⏭</button>
+          <button class="dev-ctl" id="dev-repeat" type="button" title="Repeat" aria-label="Repeat">↻</button>
+        </div>
+        <div class="dev-progress-row">
+          <span id="dev-time">0:42</span>
+          <div class="dev-progress"><span id="dev-progress-fill"></span></div>
+          <span id="dev-duration">3:34</span>
+        </div>
+      </div>
+
+      <div class="dev-player-right">
+        <span class="dev-chip">preview player</span>
+      </div>
+    </footer>
+
+    <script src="/harness.js"></script>
+  </body>
+</html>

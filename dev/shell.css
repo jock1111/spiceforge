@@ -1,0 +1,294 @@
+/* Chrome for the SpiceForge development harness. Not shipped to users. */
+:root {
+  color-scheme: dark;
+  --dev-chrome: #050506;
+  --dev-line: rgba(255, 255, 255, 0.09);
+  --dev-text: #f5f6f8;
+  --dev-sub: #9aa0aa;
+  --dev-accent: #1ed760;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #0a0a0c;
+  color: var(--dev-text);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#dev-topbar {
+  flex: 0 0 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px;
+  background: var(--dev-chrome);
+  border-bottom: 1px solid var(--dev-line);
+  user-select: none;
+}
+
+.dev-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.dev-brand em {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #6ee7a8;
+  background: rgba(30, 215, 96, 0.12);
+  border: 1px solid rgba(30, 215, 96, 0.26);
+  border-radius: 99px;
+  padding: 2px 7px;
+}
+
+.dev-mark {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #6ee7a8 0%, #1ed760 55%, #0b7a3b 100%);
+  box-shadow: 0 0 14px rgba(30, 215, 96, 0.32);
+}
+
+.dev-hint {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--dev-sub);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dev-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dev-topbar-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--dev-line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dev-text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.dev-topbar-actions button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+#dev-root {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: #121212;
+}
+
+/* Used by screenshot tooling: only the app, no dev top bar or player. */
+body.is-clean {
+  padding-top: var(--sf-shot-pad, 56px);
+}
+
+body.is-clean #dev-topbar,
+body.is-clean .dev-player {
+  display: none;
+}
+
+#dev-root > * {
+  min-height: 100%;
+}
+
+.dev-player {
+  flex: 0 0 76px;
+  height: 76px;
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(320px, 2fr) minmax(140px, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 0 18px;
+  background: #000;
+  border-top: 1px solid var(--dev-line);
+  user-select: none;
+}
+
+.dev-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dev-art {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #1ed760, #0b3d2a);
+  box-shadow: 0 4px 16px -6px rgba(0, 0, 0, 0.9);
+}
+
+.dev-track-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dev-track-meta strong {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dev-track-meta span {
+  overflow: hidden;
+  color: var(--dev-sub);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dev-like {
+  margin-left: 4px;
+  border: 0;
+  background: none;
+  color: var(--dev-sub);
+  font-size: 15px;
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.dev-like:hover {
+  color: var(--dev-text);
+}
+
+.dev-like.is-liked {
+  color: var(--dev-accent);
+  transform: scale(1.08);
+}
+
+.dev-transport {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dev-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.dev-ctl {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dev-sub);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.dev-ctl:hover {
+  color: var(--dev-text);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dev-ctl.is-active {
+  color: var(--dev-accent);
+}
+
+.dev-ctl--play {
+  width: 34px;
+  height: 34px;
+  background: #fff;
+  color: #000;
+  font-size: 11px;
+}
+
+.dev-ctl--play:hover {
+  background: #fff;
+  color: #000;
+  transform: scale(1.05);
+}
+
+.dev-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dev-sub);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-progress {
+  position: relative;
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.dev-progress span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 20%;
+  border-radius: inherit;
+  background: #fff;
+}
+
+.dev-player-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.dev-chip {
+  padding: 3px 8px;
+  border: 1px solid var(--dev-line);
+  border-radius: 99px;
+  color: var(--dev-sub);
+  font-size: 9.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}

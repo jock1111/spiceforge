@@ -1,0 +1,37 @@
+# dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# build output
+dist/
+dist-dev/
+installer/payload/
+installer/Output/
+*.exe
+*.zip
+
+# local toolchain / downloads
+.tools/
+downloads/
+.freebuff/
+
+# screenshot scratch space
+.shots/
+
+# test and tool caches
+coverage/
+.tsbuildinfo
+*.log
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# secrets
+.env
+.env.*
+!.env.example

@@ -1,0 +1,113 @@
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dir, "..");
+
+async function read(relativePath: string): Promise<string> {
+  return Bun.file(join(ROOT, relativePath)).text();
+}
+
+describe("installer definition", () => {
+  test("installs per-user with a stable identity", async () => {
+    const iss = await read("installer/SpiceForge.iss");
+    expect(iss).toContain("PrivilegesRequired=lowest");
+    expect(iss).toContain("DefaultDirName={localappdata}\\SpiceForge");
+    expect(iss).toContain("OutputBaseFilename=SpiceForge-Setup");
+    expect(iss).toContain("AppId={{9C5F2B71-");
+    expect(iss).toContain("MinVersion=10.0");
+  });
+
+  test("detects both dependencies and asks before continuing", async () => {
+    const iss = await read("installer/SpiceForge.iss");
+    expect(iss).toContain("SpotifyPath()");
+    expect(iss).toContain("SpicetifyPath()");
+    expect(iss).toContain("SpicetifyConfigPath()");
+    expect(iss).toContain("Continue installing SpiceForge without");
+    expect(iss).toContain("spicetify backup apply");
+    expect(iss).toContain("Open the official installation guide");
+  });
+
+  test("activates and restores through PowerShell", async () => {
+    const iss = await read("installer/SpiceForge.iss");
+    expect(iss).toContain("activate.ps1");
+    expect(iss).toContain("restore.ps1");
+    expect(iss).toContain("-PayloadDir");
+    expect(iss).toContain("-AppVersion");
+    expect(iss).toContain("-Full");
+    expect(iss).toContain("logs\\activate.log");
+    expect(iss).toContain("logs\\restore.log");
+  });
+
+  test("ships the payload, scripts and help files", async () => {
+    const iss = await read("installer/SpiceForge.iss");
+    expect(iss).toContain("{#PayloadDir}\\*");
+    expect(iss).toContain("scripts\\*.ps1");
+    expect(iss).toContain("INSTALL.md");
+    expect(iss).toContain("CHANGELOG.md");
+    expect(iss).toContain("WizardSmallImageFile");
+  });
+});
+
+describe("PowerShell scripts", () => {
+  test("activation backs up and preserves other entries", async () => {
+    const activate = await read("installer/scripts/activate.ps1");
+    const common = await read("installer/scripts/common.ps1");
+    expect(activate).toContain("Backup-SpicetifyConfig");
+    expect(activate).toContain("Update-IniListKey");
+    expect(activate).toContain("Invoke-SpicetifyApply");
+    expect(activate).toContain("install.json");
+    expect(activate).toContain("spiceforge-original.ini");
+    expect(activate).toContain("spiceforge-original.json");
+    expect(common).toContain("Select-Object -Unique");
+    expect(common).toContain("ReadAllText");
+    expect(common).toContain("UTF8Encoding");
+  });
+
+  test("restoration removes only SpiceForge entries and supports -Full", async () => {
+    const restore = await read("installer/scripts/restore.ps1");
+    expect(restore).toContain("-Remove");
+    expect(restore).toContain("-Full");
+    expect(restore).toContain("spiceforge-*");
+    expect(restore).toContain("Backup-SpicetifyConfig");
+    expect(restore).toContain("spiceforge-original.ini");
+    expect(restore).toContain("spiceforge-original.json");
+    expect(restore).toContain("spicetify apply");
+  });
+
+  test("scripts never elevate or download", async () => {
+    for (const file of ["common.ps1", "activate.ps1", "restore.ps1", "detect.ps1"]) {
+      const text = await read(`installer/scripts/${file}`);
+      expect(text.toLowerCase()).not.toContain("runas");
+      expect(text).not.toContain("Start-Process -Verb RunAs");
+      expect(text).not.toContain("Invoke-WebRequest");
+      expect(text).not.toContain("Invoke-RestMethod");
+      expect(text).not.toContain("sudo");
+    }
+  });
+
+  test("detection reports JSON for support", async () => {
+    const detect = await read("installer/scripts/detect.ps1");
+    expect(detect).toContain("[switch]$Json");
+    expect(detect).toContain("ConvertTo-Json");
+    expect(detect).toContain("spiceforge.js");
+  });
+});
+
+describe("privacy and docs", () => {
+  test("README documents the safety boundaries", async () => {
+    const readme = await read("README.md");
+    expect(readme.toLowerCase()).toContain("telemetry");
+    expect(readme.toLowerCase()).toContain("no administrator");
+  });
+
+  test("license is MIT", async () => {
+    const license = await read("LICENSE");
+    expect(license).toContain("MIT License");
+    expect(license).toContain("THE SOFTWARE IS PROVIDED");
+  });
+
+  test("changelog starts with the current release", async () => {
+    const changelog = await read("CHANGELOG.md");
+    expect(changelog).toContain("## [1.0.0]");
+  });
+});
