@@ -25,6 +25,10 @@ has not been verified yet.
 - The release workflow uses an explicit `release_channel`; unverified builds default to
   experimental and only a stable channel clears the prerelease flag.
 
+### Changed
+- Artwork track changes refresh only the backdrop element instead of rebuilding the
+  entire theme stylesheet, so song changes no longer recalculate every theme token.
+
 ### Added
 - Regression tests for draft/committed shortcut separation, upgrade theme preservation,
   missing fallback themes, CLI timeout/stream draining, and release-channel policy.
