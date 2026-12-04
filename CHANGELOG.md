@@ -8,6 +8,27 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
 
 Nothing yet.
 
+## [1.0.3] - 2026-12-04
+
+**Experimental prerelease:** available tests pass, but real Spotify client integration
+has not been verified yet.
+
+### Fixed
+- Draft theme and shortcut previews no longer update the committed shortcut map;
+  shortcuts only change after Apply.
+- Upgrades preserve the theme selected before the first SpiceForge install instead of
+  recording the currently selected SpiceForge theme.
+- Uninstall validates that the recorded fallback theme exists before selecting it,
+  otherwise it uses Spicetify's base theme.
+- The Spicetify CLI runner drains stdout and stderr concurrently, enforces a timeout,
+  kills and disposes child processes, and reports failures without leaking processes.
+- The release workflow uses an explicit `release_channel`; unverified builds default to
+  experimental and only a stable channel clears the prerelease flag.
+
+### Added
+- Regression tests for draft/committed shortcut separation, upgrade theme preservation,
+  missing fallback themes, CLI timeout/stream draining, and release-channel policy.
+
 ## [1.0.2] - 2026-12-04
 
 **Experimental prerelease:** installer and bundle tests pass, but real
@@ -96,7 +117,8 @@ Spotify/Spicetify client integration has not been verified.
   The only outbound requests are user-provided background images and, when
   Artwork backdrop is enabled, the current cover art.
 
-[Unreleased]: https://github.com/jock1111/spiceforge/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/jock1111/spiceforge/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.3
 [1.0.2]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.2
 [1.0.1]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.1
 [1.0.0]: https://github.com/jock1111/spiceforge/releases/tag/v1.0.0

@@ -13,6 +13,13 @@ $global:LASTEXITCODE = 0
 $configPath = Join-Path $env:APPDATA 'spicetify\config-xpui.ini'
 $logPath = $env:SPICEFORGE_MOCK_LOG
 
+if ($env:SPICEFORGE_MOCK_LARGE_STREAMS -eq '1') {
+    $blob = ('x' * 262144)
+    [Console]::Error.WriteLine($blob)
+    [Console]::Out.WriteLine($blob)
+    exit 0
+}
+
 if ($logPath) {
     Add-Content -LiteralPath $logPath -Value (($CliArgs -join ' ') + " pid=$PID") -Encoding UTF8
 }

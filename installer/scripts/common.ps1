@@ -89,7 +89,8 @@ function Find-SpicetifyCli {
 function Invoke-SpiceCli {
     param(
         [Parameter(Mandatory = $true)][string]$CliPath,
-        [string[]]$Arguments = @()
+        [string[]]$Arguments = @(),
+        [int]$TimeoutSeconds = 120
     )
 
     $quote = {
@@ -126,17 +127,39 @@ function Invoke-SpiceCli {
         $info.Arguments = (@($Arguments | ForEach-Object { & $quote $_ }) -join ' ')
     }
 
-    $process = [System.Diagnostics.Process]::Start($info)
-    $stdout = $process.StandardOutput.ReadToEnd()
-    $stderr = $process.StandardError.ReadToEnd()
-    $process.WaitForExit()
-    $text = $stdout
-    if ($stderr) {
-        $text = $text + $stderr
-    }
-    return [pscustomobject]@{
-        ExitCode = $process.ExitCode
-        Text     = $text
+    $process = $null
+    try {
+        $process = [System.Diagnostics.Process]::Start($info)
+        if (-not $process) {
+            throw "Could not start the Spicetify CLI at $CliPath."
+        }
+        # Read both pipes concurrently. Reading one to completion first
+        # deadlocks when the child fills the other pipe buffer.
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $timeoutMs = [Math]::Max(1, $TimeoutSeconds) * 1000
+        if (-not $process.WaitForExit($timeoutMs)) {
+            try { $process.Kill() } catch { }
+            try { [void]$process.WaitForExit(5000) } catch { }
+            throw "The Spicetify CLI did not finish within $TimeoutSeconds seconds. Close Spotify and retry."
+        }
+        $stdout = $stdoutTask.GetAwaiter().GetResult()
+        $stderr = $stderrTask.GetAwaiter().GetResult()
+        $text = $stdout
+        if ($stderr) {
+            $text = $text + $stderr
+        }
+        return [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            Text     = $text
+        }
+    } catch {
+        if ($process) {
+            try { if (-not $process.HasExited) { $process.Kill() } } catch { }
+        }
+        throw
+    } finally {
+        if ($process) { $process.Dispose() }
     }
 }
 

@@ -228,8 +228,24 @@ export function watchSystemTheme(onChange: (dark: boolean) => void): () => void 
 }
 
 let currentSettings: Settings | null = null;
+let committedSettings: Settings | null = null;
 const runtimeListeners = new Set<(settings: Settings) => void>();
 let teardown: Array<() => void> = [];
+
+export interface SettingsBroadcast {
+  settings: Settings;
+  preview?: boolean;
+}
+
+/** The last saved/applied state; draft previews never change this. */
+export function getCommittedSettings(): Settings {
+  if (!committedSettings) committedSettings = loadSettings();
+  return committedSettings;
+}
+
+export function markCommittedSettings(settings: Settings): void {
+  committedSettings = settings;
+}
 
 export function getRuntimeSettings(): Settings {
   if (!currentSettings) currentSettings = loadSettings();
@@ -255,10 +271,11 @@ function emit(settings: Settings): void {
   }
 }
 
-export function updateRuntimeSettings(next: Settings, options: { persist?: boolean } = {}): void {
+export function updateRuntimeSettings(next: Settings, options: { persist?: boolean; commit?: boolean } = {}): void {
   currentSettings = next;
   applySettings(next);
   if (options.persist) saveSettings(next);
+  if (options.commit) committedSettings = next;
   emit(next);
 }
 
@@ -289,21 +306,31 @@ export function bootRuntime(): () => void {
   booted = true;
   bootHost.__spiceforgeApplyBooted = true;
   currentSettings = loadSettings();
+  committedSettings = currentSettings;
   applySettings(currentSettings);
 
   const syncFromWindow = (event: Event) => {
-    const detail = (event as CustomEvent<Settings>).detail;
-    if (!detail) return;
+    const payload = (event as CustomEvent<Settings | SettingsBroadcast>).detail;
+    if (!payload) return;
+    const broadcast =
+      typeof payload === "object" && payload !== null && "settings" in payload
+        ? (payload as SettingsBroadcast)
+        : null;
+    const detail = broadcast ? broadcast.settings : (payload as Settings);
+    const preview = broadcast?.preview === true;
     currentSettings = detail;
+    if (!preview) committedSettings = detail;
     applySettings(detail);
     emit(detail);
-    syncShortcutOwner();
+    // Draft previews must not activate or remap the global shortcuts.
+    if (!preview) syncShortcutOwner();
   };
   globalThis.addEventListener?.("spiceforge:settings", syncFromWindow as EventListener);
 
   const syncFromStorage = (event: StorageEvent) => {
     if (event.key !== "spiceforge.settings.v1") return;
     currentSettings = loadSettings();
+    committedSettings = currentSettings;
     applySettings(currentSettings);
     emit(currentSettings);
     syncShortcutOwner();
@@ -336,7 +363,11 @@ function stopRuntime(): void {
 }
 
 /** Dispatches the cross-context change event after a dashboard update. */
-export function broadcastSettings(settings: Settings): void {
-  globalThis.dispatchEvent?.(new CustomEvent("spiceforge:settings", { detail: settings }));
+export function broadcastSettings(settings: Settings, options: { preview?: boolean } = {}): void {
+  globalThis.dispatchEvent?.(
+    new CustomEvent("spiceforge:settings", {
+      detail: { settings, preview: options.preview === true }
+    })
+  );
 }
 

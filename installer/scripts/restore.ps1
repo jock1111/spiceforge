@@ -58,6 +58,7 @@ try {
         }
     }
 
+    $themesRoot = if ($settingsDir) { Join-Path $settingsDir 'Themes' } else { '' }
     $ownershipPath = if ($settingsDir) { Join-Path $settingsDir 'spiceforge-ownership.json' } else { '' }
     $manifest = $null
     if ($ownershipPath -and (Test-Path -LiteralPath $ownershipPath -PathType Leaf)) {
@@ -98,8 +99,16 @@ try {
             $fallback = 'base'
             if ($manifest -and $manifest.originalCurrentTheme) {
                 $candidate = [string]$manifest.originalCurrentTheme
-                if ($candidate -and $candidate -notlike 'spiceforge-*' -and $ownedThemes -notcontains $candidate) {
+                $candidateDir = if ($themesRoot -and $candidate) { Join-Path $themesRoot $candidate } else { '' }
+                $candidateExists = $candidate -eq 'base' -or (
+                    $candidateDir -and
+                    (Test-Path -LiteralPath $candidateDir -PathType Container) -and
+                    (Test-Path -LiteralPath (Join-Path $candidateDir 'color.ini') -PathType Leaf)
+                )
+                if ($candidate -and $ownedThemes -notcontains $candidate -and $candidateExists) {
                     $fallback = $candidate
+                } elseif ($candidate) {
+                    Write-Warning "The recorded pre-install theme '$candidate' was not found; using Spicetify's base theme."
                 }
             }
             Set-SpicetifyConfigValue -ConfigPath $config -CliPath $cli -Key 'current_theme' -Value $fallback

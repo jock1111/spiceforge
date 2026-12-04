@@ -16,7 +16,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$PayloadDir,
     [string]$LogDir = '',
-    [string]$AppVersion = '1.0.2'
+    [string]$AppVersion = '1.0.3'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -223,6 +223,14 @@ try {
     $originalCustomApps = Get-IniValue -ConfigPath $config -Key 'custom_apps'
     $originalExtensions = Get-IniValue -ConfigPath $config -Key 'extensions'
     $originalCurrentTheme = Get-IniValue -ConfigPath $config -Key 'current_theme' -Section 'Setting'
+    # An upgrade may find a SpiceForge theme selected. Keep the theme the
+    # user had before the first install instead of recording our own.
+    if ($oldManifest -and $oldManifest.originalCurrentTheme) {
+        $previousOriginal = [string]$oldManifest.originalCurrentTheme
+        if ($previousOriginal -and $oldThemeNames -notcontains $previousOriginal) {
+            $originalCurrentTheme = $previousOriginal
+        }
+    }
 
     # Durable first-install snapshot. The transaction removes it again if this
     # attempt fails, so a failed install cannot poison a later full restore.

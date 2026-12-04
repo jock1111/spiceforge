@@ -8,6 +8,7 @@ const ROOT = join(import.meta.dir, "..");
 const ACTIVATE = join(ROOT, "installer", "scripts", "activate.ps1");
 const RESTORE = join(ROOT, "installer", "scripts", "restore.ps1");
 const MOCK_CLI = join(ROOT, "tests", "fixtures", "mock-spicetify.ps1");
+const COMMON = join(ROOT, "installer", "scripts", "common.ps1");
 
 const BASE_CONFIG = [
   "[Setting]",
@@ -529,5 +530,87 @@ describe("surgical and full removal", () => {
     expect(iniValue(config, "Setting", "inject_css")).toBe("1");
     expect(exists(scenario, "spiceforge-original.ini")).toBe(false);
     expect(exists(scenario, "spiceforge-original.json")).toBe(false);
+  }, 30_000);
+});
+
+
+describe("v1.0.3 installer regressions", () => {
+  async function runCliProbe(scenario: Scenario, body: string, extraEnv: Record<string, string> = {}): Promise<RunResult> {
+    const script = join(scenario.root, `probe-${Math.random().toString(36).slice(2)}.ps1`);
+    await writeFile(script, `. '${COMMON}'
+$ErrorActionPreference = 'Stop'
+${body}
+`);
+    return runScript(script, [], scenario, extraEnv);
+  }
+
+  test("an upgrade preserves the theme selected before the first install", async () => {
+    const scenario = await setup("upgrade-original-theme", {
+      config: BASE_CONFIG.replace("current_theme = base", "current_theme = my-theme")
+    });
+    await mkdir(join(scenario.spicetify, "Themes", "my-theme"), { recursive: true });
+    await writeFile(join(scenario.spicetify, "Themes", "my-theme", "color.ini"), "[Base]\nmain = #abcdef\n");
+    expect((await install(scenario, {}, "1.0.1")).code).toBe(0);
+    const selected = (await configText(scenario)).replace("current_theme = my-theme", "current_theme = spiceforge-alpha");
+    await writeFile(join(scenario.spicetify, "config-xpui.ini"), selected, "utf8");
+    expect((await install(scenario, {}, "1.0.2")).code).toBe(0);
+
+    const manifest = readJson(await readFile(join(scenario.spicetify, "spiceforge-ownership.json"), "utf8")) as {
+      originalCurrentTheme: string;
+    };
+    expect(manifest.originalCurrentTheme).toBe("my-theme");
+
+    const removed = await uninstall(scenario);
+    expect(removed.code).toBe(0);
+    expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("my-theme");
+    expect(exists(scenario, join("Themes", "my-theme", "color.ini"))).toBe(true);
+  }, 30_000);
+
+  test("uninstall falls back to base when the recorded theme is gone", async () => {
+    const scenario = await setup("missing-fallback-theme", {
+      config: BASE_CONFIG.replace("current_theme = base", "current_theme = ghost-theme")
+    });
+    expect((await install(scenario)).code).toBe(0);
+    const selected = (await configText(scenario)).replace("current_theme = ghost-theme", "current_theme = spiceforge-alpha");
+    await writeFile(join(scenario.spicetify, "config-xpui.ini"), selected, "utf8");
+
+    const removed = await uninstall(scenario);
+    const output = removed.stdout + removed.stderr;
+    expect(removed.code).toBe(0);
+    expect(output).toContain("recorded pre-install theme 'ghost-theme' was not found");
+    expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("base");
+  }, 30_000);
+
+  test("the CLI runner drains large stdout and stderr without deadlocking", async () => {
+    const scenario = await setup("cli-large-streams");
+    const result = await runCliProbe(scenario, `
+$result = Invoke-SpiceCli -CliPath $env:SPICEFORGE_SPICETIFY_CLI -Arguments @('--version') -TimeoutSeconds 20
+[pscustomobject]@{ ok = $true; exit = $result.ExitCode; length = $result.Text.Length } | ConvertTo-Json -Compress
+`, { SPICEFORGE_MOCK_LARGE_STREAMS: "1" });
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
+    expect(result.code).toBe(0);
+    const probe = readJson(result.stdout) as { ok: boolean; exit: number; length: number };
+    expect(probe.ok).toBe(true);
+    expect(probe.exit).toBe(0);
+    expect(probe.length).toBeGreaterThan(400000);
+  }, 30_000);
+
+  test("the CLI runner times out and kills a stuck process", async () => {
+    const scenario = await setup("cli-timeout");
+    const result = await runCliProbe(scenario, `
+$start = Get-Date
+try {
+    Invoke-SpiceCli -CliPath $env:SPICEFORGE_SPICETIFY_CLI -Arguments @('apply') -TimeoutSeconds 1 | Out-Null
+    [pscustomobject]@{ ok = $true } | ConvertTo-Json -Compress
+} catch {
+    [pscustomobject]@{ ok = $false; message = $_.Exception.Message; elapsedMs = [int]((Get-Date) - $start).TotalMilliseconds } | ConvertTo-Json -Compress
+}
+`, { SPICEFORGE_MOCK_APPLY_SLEEP_MS: "10000" });
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
+    expect(result.code).toBe(0);
+    const probe = readJson(result.stdout) as { ok: boolean; message: string; elapsedMs: number };
+    expect(probe.ok).toBe(false);
+    expect(probe.message).toContain("did not finish within 1 seconds");
+    expect(probe.elapsedMs).toBeLessThan(8000);
   }, 30_000);
 });

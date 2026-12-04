@@ -165,7 +165,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
         // The extension owns its own module-level runtime; tell it about the
         // draft too so song/system watchers cannot overwrite the preview with
         // the last persisted settings.
-        broadcastSettings(settings);
+        broadcastSettings(settings, { preview: true });
       } catch (error) {
         console.warn("[SpiceForge] live preview failed", error);
       }
@@ -368,7 +368,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     const restored = cloneSettingsSafe(applied);
     setSettings(restored);
     try {
-      updateRuntimeSettings(restored, { persist: false });
+      updateRuntimeSettings(restored, { persist: false, commit: true });
       broadcastSettings(restored);
     } catch {
       /* nothing to paint outside Spotify */

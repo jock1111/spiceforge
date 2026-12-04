@@ -9,6 +9,7 @@ import { APP_ROUTE, APP_VERSION } from "../shared/meta.ts";
 import {
   bootRuntime as bootStyleRuntime,
   broadcastSettings,
+  getCommittedSettings,
   getRuntimeSettings,
   getRuntimeTheme,
   reapplyRuntime,
@@ -19,7 +20,7 @@ import {
 import { detectEnvironment } from "./environment.ts";
 import { installShortcuts, type ShortcutHandler } from "./shortcut-runner.ts";
 import { sanitizeSettings, saveSettings } from "./storage.ts";
-import type { Settings, ShortcutId } from "./types.ts";
+import type { Settings, ShortcutId, ShortcutMap } from "./types.ts";
 
 export interface SpicetifyPlayerLike {
   togglePlay?: () => void;
@@ -119,13 +120,17 @@ export function setShortcutRecording(value: boolean): void {
   runtimeHost.__spiceforgeShortcutRecording = value;
 }
 
+export function getActiveShortcutMap(): ShortcutMap {
+  return getCommittedSettings().shortcuts;
+}
+
 function syncShortcuts(): void {
-  const settings = getRuntimeSettings();
+  const settings = getCommittedSettings();
   const wanted = settings.mods.shortcuts;
   if (wanted && !shortcutsInstalled) {
     const handler: ShortcutHandler = (id) => runShortcutAction(id);
     stopShortcuts = installShortcuts({
-      getMap: () => getRuntimeSettings().shortcuts,
+      getMap: () => getActiveShortcutMap(),
       onAction: handler,
       isSuspended: () => runtimeHost.__spiceforgeShortcutRecording === true
     });
@@ -147,7 +152,7 @@ export function commitSettings(next: Settings): CommitResult {
   const clean = sanitizeSettings(next);
   clean.updatedAt = Date.now();
   const persisted = saveSettings(clean);
-  updateRuntimeSettings(clean);
+  updateRuntimeSettings(clean, { commit: true });
   broadcastSettings(clean);
   // The extension usually owns the single global keydown listener. Sync that
   // owner instead of installing a second listener in this bundle.
