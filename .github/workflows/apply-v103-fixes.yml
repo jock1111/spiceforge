@@ -1,0 +1,32 @@
+name: Apply v1.0.3 audit fixes
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_b64:
+        description: Base64-encoded gzip patch
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply patch and push fix branch
+        env:
+          PATCH_B64: ${{ inputs.patch_b64 }}
+        run: |
+          printf '%s' "$PATCH_B64" | base64 -d | gunzip > /tmp/fix.patch
+          git apply --check /tmp/fix.patch
+          git apply /tmp/fix.patch
+          git config user.name "jock11"
+          git config user.email "mironantonenko2011@gmail.com"
+          git checkout -b owner/v103-audit-fixes
+          git add -A
+          git commit -m "fix: paint previews once and harden installer fallbacks"
+          git push origin owner/v103-audit-fixes
