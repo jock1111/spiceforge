@@ -1,0 +1,35 @@
+name: V103 apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Apply patches
+        run: python scripts/v103_patch.py
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck and test
+        run: |
+          bun run typecheck
+          bun test
+      - name: Commit verified fixes
+        if: success()
+        shell: bash
+        run: |
+          git config user.name 'jock11'
+          git config user.email 'mironantonenko2011@gmail.com'
+          git add package.json src installer tests .github/workflows/release.yml CHANGELOG.md
+          if git diff --cached --quiet; then echo 'already applied'; exit 0; fi
+          git commit -m 'fix: harden v1.0.3 runtime, installer and release channel [skip ci]'
+          git push
