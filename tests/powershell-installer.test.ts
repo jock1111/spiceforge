@@ -206,7 +206,7 @@ async function readMockLog(scenario: Scenario): Promise<string> {
 beforeAll(async () => {
   pwsh = findPowerShell();
   testRoot = await mkdtemp(join(tmpdir(), "spiceforge-installer-"));
-});
+}, { timeout: 120_000 });
 
 afterAll(async () => {
   if (testRoot) await rm(testRoot, { recursive: true, force: true });
