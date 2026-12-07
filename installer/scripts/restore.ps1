@@ -99,6 +99,10 @@ try {
             $fallback = 'base'
             if ($manifest -and $manifest.originalCurrentTheme) {
                 $candidate = [string]$manifest.originalCurrentTheme
+                if ($candidate -and -not (Test-SpiceThemeDirectoryName -Name $candidate)) {
+                    Write-Warning "Ignoring invalid recorded pre-install theme '$candidate'; using Spicetify's base theme."
+                    $candidate = ''
+                }
                 $candidateDir = if ($themesRoot -and $candidate) { Join-Path $themesRoot $candidate } else { '' }
                 $candidateExists = $candidate -eq 'base' -or (
                     $candidateDir -and

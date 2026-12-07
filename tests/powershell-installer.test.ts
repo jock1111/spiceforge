@@ -206,7 +206,7 @@ async function readMockLog(scenario: Scenario): Promise<string> {
 beforeAll(async () => {
   pwsh = findPowerShell();
   testRoot = await mkdtemp(join(tmpdir(), "spiceforge-installer-"));
-});
+}, { timeout: 120_000 });
 
 afterAll(async () => {
   if (testRoot) await rm(testRoot, { recursive: true, force: true });
@@ -566,6 +566,23 @@ ${body}
     expect(exists(scenario, join("Themes", "my-theme", "color.ini"))).toBe(true);
   }, 30_000);
 
+  test("uninstall restores a recorded theme whose name has parentheses", async () => {
+    const scenario = await setup("fallback-user-name", {
+      config: BASE_CONFIG.replace("current_theme = base", "current_theme = My Theme (Light)")
+    });
+    await mkdir(join(scenario.spicetify, "Themes", "My Theme (Light)"), { recursive: true });
+    await writeFile(join(scenario.spicetify, "Themes", "My Theme (Light)", "color.ini"), "[Base]\nmain = #abcdef\n");
+    expect((await install(scenario)).code).toBe(0);
+    const selected = (await configText(scenario)).replace("current_theme = My Theme (Light)", "current_theme = spiceforge-alpha");
+    await writeFile(join(scenario.spicetify, "config-xpui.ini"), selected, "utf8");
+
+    const removed = await uninstall(scenario);
+    const output = removed.stdout + removed.stderr;
+    expect(removed.code).toBe(0);
+    expect(output).not.toContain("Ignoring invalid recorded pre-install theme");
+    expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("My Theme (Light)");
+  }, 30_000);
+
   test("uninstall falls back to base when the recorded theme is gone", async () => {
     const scenario = await setup("missing-fallback-theme", {
       config: BASE_CONFIG.replace("current_theme = base", "current_theme = ghost-theme")
@@ -595,6 +612,27 @@ $result = Invoke-SpiceCli -CliPath $env:SPICEFORGE_SPICETIFY_CLI -Arguments @('-
     expect(probe.length).toBeGreaterThan(400000);
   }, 30_000);
 
+  test("uninstall ignores a traversal-shaped recorded original theme", async () => {
+    const scenario = await setup("fallback-traversal");
+    expect((await install(scenario)).code).toBe(0);
+    // A candidate that resolves outside Themes and does exist would be picked
+    // without the name check, so create it deliberately.
+    await mkdir(join(scenario.spicetify, "escape"), { recursive: true });
+    await writeFile(join(scenario.spicetify, "escape", "color.ini"), "[Base]\nmain = #000000\n");
+    const manifestPath = join(scenario.spicetify, "spiceforge-ownership.json");
+    const manifest = readJson(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+    manifest.originalCurrentTheme = "..\\escape";
+    await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
+    const selected = (await configText(scenario)).replace("current_theme = base", "current_theme = spiceforge-alpha");
+    await writeFile(join(scenario.spicetify, "config-xpui.ini"), selected, "utf8");
+
+    const removed = await uninstall(scenario);
+    const output = removed.stdout + removed.stderr;
+    expect(removed.code).toBe(0);
+    expect(output).toContain("Ignoring invalid recorded pre-install theme");
+    expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("base");
+  }, 60_000);
+
   test("the CLI runner times out and kills a stuck process", async () => {
     const scenario = await setup("cli-timeout");
     const result = await runCliProbe(scenario, `
@@ -613,4 +651,40 @@ try {
     expect(probe.message).toContain("did not finish within 1 seconds");
     expect(probe.elapsedMs).toBeLessThan(8000);
   }, 30_000);
+
+  test("the CLI runner kills the whole process tree on timeout", async () => {
+    const scenario = await setup("cli-timeout-tree");
+    const pidFile = join(scenario.root, "child.pid");
+    const result = await runCliProbe(scenario, `
+$start = Get-Date
+try {
+    Invoke-SpiceCli -CliPath $env:SPICEFORGE_SPICETIFY_CLI -Arguments @('apply') -TimeoutSeconds 15 | Out-Null
+    [pscustomobject]@{ ok = $true } | ConvertTo-Json -Compress
+} catch {
+    [pscustomobject]@{ ok = $false; message = $_.Exception.Message; elapsedMs = [int]((Get-Date) - $start).TotalMilliseconds } | ConvertTo-Json -Compress
+}
+`, {
+      SPICEFORGE_MOCK_APPLY_SLEEP_MS: "30000",
+      SPICEFORGE_MOCK_SPAWN_CHILD: "1",
+      SPICEFORGE_MOCK_CHILD_PID_FILE: pidFile
+    });
+    if (result.code !== 0) { console.log("STDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr); }
+    expect(result.code).toBe(0);
+    const probe = readJson(result.stdout) as { ok: boolean; message?: string; elapsedMs: number };
+    expect(probe.ok).toBe(false);
+    expect(probe.elapsedMs).toBeLessThan(25000);
+    const childPid = Number((await readFile(pidFile, "utf8")).trim());
+    expect(childPid).toBeGreaterThan(0);
+    let alive = true;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        process.kill(childPid, 0);
+        await Bun.sleep(100);
+      } catch {
+        alive = false;
+        break;
+      }
+    }
+    expect(alive).toBe(false);
+  }, 45_000);
 });
