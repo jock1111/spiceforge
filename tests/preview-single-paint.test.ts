@@ -1,12 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { broadcastSettings, updateRuntimeSettings } from "../src/engine/apply.ts";
+import {
+  getRuntimeSettings,
+  publishSettings,
+  shouldPublishPreview,
+  updateRuntimeSettings
+} from "../src/engine/apply.ts";
 import { BACKDROP_ELEMENT_ID, STYLE_ELEMENT_ID } from "../src/engine/css.ts";
 import { createDefaultSettings } from "../src/engine/defaults.ts";
-import { startRuntime } from "../src/engine/runtime.ts";
-
-const ROOT = join(import.meta.dir, "..");
+import { commitSettings, startRuntime } from "../src/engine/runtime.ts";
 
 let styles = new Map<string, FakeStyle>();
 let elements = new Map<string, FakeElement>();
@@ -140,15 +141,41 @@ test("a draft preview paints once even with an active runtime listener", () => {
   settings.activeTheme.name = "Single paint";
   const before = style!.writes;
 
-  // The dashboard skips its local paint when the runtime owns the broadcast.
-  updateRuntimeSettings(settings, { persist: false, apply: false });
-  expect(style!.writes).toBe(before);
-
-  broadcastSettings(settings, { preview: true });
+  // The dashboard's preview path: the runtime listener paints the broadcast,
+  // so publishing must not also paint locally.
+  publishSettings(settings, { persist: false, preview: true });
   expect(style!.writes).toBe(before + 1);
+  expect(getRuntimeSettings().activeTheme.name).toBe("Single paint");
+});
 
-  const store = readFileSync(join(ROOT, "src", "app", "store.ts"), "utf8");
-  expect(store).toContain("apply: !runtimeStarted");
+test("applying changes paints once even with an active runtime listener", () => {
+  setupDom();
+  startRuntime();
+  const style = styles.get(STYLE_ELEMENT_ID)!;
+  const settings = createDefaultSettings();
+  settings.enabled = true;
+  settings.activeTheme.name = "Committed paint";
+  const before = style.writes;
+
+  commitSettings(settings);
+  expect(style.writes).toBe(before + 1);
+  expect(getRuntimeSettings().activeTheme.name).toBe("Committed paint");
+});
+
+test("the preview guard skips only a state that is still on screen", () => {
+  const settings = createDefaultSettings();
+  expect(shouldPublishPreview(settings, null, true)).toBe(true);
+
+  const published = { settings, viaListener: true };
+  expect(shouldPublishPreview(settings, published, true)).toBe(false);
+
+  const edited = createDefaultSettings();
+  edited.activeTheme.colors.main = "#123456";
+  expect(shouldPublishPreview(edited, published, true)).toBe(true);
+
+  // A stopped runtime removed the injected stylesheet: the same state has to
+  // be painted again by whatever is left.
+  expect(shouldPublishPreview(settings, published, false)).toBe(true);
 });
 
 test("a song change refreshes artwork without rebuilding the stylesheet", () => {

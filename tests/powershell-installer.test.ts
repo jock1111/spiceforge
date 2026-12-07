@@ -566,6 +566,23 @@ ${body}
     expect(exists(scenario, join("Themes", "my-theme", "color.ini"))).toBe(true);
   }, 30_000);
 
+  test("uninstall restores a recorded theme whose name has parentheses", async () => {
+    const scenario = await setup("fallback-user-name", {
+      config: BASE_CONFIG.replace("current_theme = base", "current_theme = My Theme (Light)")
+    });
+    await mkdir(join(scenario.spicetify, "Themes", "My Theme (Light)"), { recursive: true });
+    await writeFile(join(scenario.spicetify, "Themes", "My Theme (Light)", "color.ini"), "[Base]\nmain = #abcdef\n");
+    expect((await install(scenario)).code).toBe(0);
+    const selected = (await configText(scenario)).replace("current_theme = My Theme (Light)", "current_theme = spiceforge-alpha");
+    await writeFile(join(scenario.spicetify, "config-xpui.ini"), selected, "utf8");
+
+    const removed = await uninstall(scenario);
+    const output = removed.stdout + removed.stderr;
+    expect(removed.code).toBe(0);
+    expect(output).not.toContain("Ignoring invalid recorded pre-install theme");
+    expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("My Theme (Light)");
+  }, 30_000);
+
   test("uninstall falls back to base when the recorded theme is gone", async () => {
     const scenario = await setup("missing-fallback-theme", {
       config: BASE_CONFIG.replace("current_theme = base", "current_theme = ghost-theme")

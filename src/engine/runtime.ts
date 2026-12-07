@@ -8,14 +8,13 @@
 import { APP_ROUTE, APP_VERSION } from "../shared/meta.ts";
 import {
   bootRuntime as bootStyleRuntime,
-  broadcastSettings,
   getCommittedSettings,
   getRuntimeSettings,
   getRuntimeTheme,
+  publishSettings,
   reapplyRuntime,
   removeAppliedTheme,
-  resolveTheme,
-  updateRuntimeSettings
+  resolveTheme
 } from "./apply.ts";
 import { detectEnvironment } from "./environment.ts";
 import { installShortcuts, type ShortcutHandler } from "./shortcut-runner.ts";
@@ -152,8 +151,8 @@ export function commitSettings(next: Settings): CommitResult {
   const clean = sanitizeSettings(next);
   clean.updatedAt = Date.now();
   const persisted = saveSettings(clean);
-  updateRuntimeSettings(clean, { commit: true });
-  broadcastSettings(clean);
+  // One paint: the runtime listener when it is active, otherwise this bundle.
+  publishSettings(clean, { commit: true });
   // The extension usually owns the single global keydown listener. Sync that
   // owner instead of installing a second listener in this bundle.
   const owner = runtimeHost.__spiceforgeShortcuts;

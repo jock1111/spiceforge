@@ -10,7 +10,7 @@ import {
   STYLE_ELEMENT_ID
 } from "./css.ts";
 import { PRESETS, cloneTheme } from "./presets.ts";
-import { loadSettings, saveSettings } from "./storage.ts";
+import { loadSettings, saveSettings, settingsEqual } from "./storage.ts";
 import type { ModSettings, Settings, ThemeConfig } from "./types.ts";
 
 export interface SpicetifyLike {
@@ -377,5 +377,50 @@ export function broadcastSettings(settings: Settings, options: { preview?: boole
       detail: { settings, preview: options.preview === true }
     })
   );
+}
+
+/** True when any bundle in this window has booted the styling runtime. */
+export function isRuntimeListenerActive(): boolean {
+  return (globalThis as { __spiceforgeRuntimeStarted?: boolean }).__spiceforgeRuntimeStarted === true;
+}
+
+/**
+ * Publishes settings through the one painter that will render them. An active
+ * runtime listener paints the broadcast, so this bundle must not also apply;
+ * without a listener this bundle paints and there is nothing to duplicate.
+ * Every preview, apply and revert path goes through here so no call site has
+ * to re-derive that rule.
+ */
+export function publishSettings(
+  next: Settings,
+  options: { preview?: boolean; persist?: boolean; commit?: boolean } = {}
+): void {
+  updateRuntimeSettings(next, {
+    persist: options.persist,
+    commit: options.commit,
+    apply: !isRuntimeListenerActive()
+  });
+  broadcastSettings(next, { preview: options.preview });
+}
+
+export interface PublishedSettings {
+  settings: Settings;
+  viaListener: boolean;
+}
+
+/**
+ * Whether the dashboard still has to publish a settings state as a preview.
+ * A state identical to the last published one needs no repaint, unless the
+ * painter changed: a stopped runtime removed the injected stylesheet, and a
+ * newly started listener has not seen the current draft yet.
+ */
+export function shouldPublishPreview(
+  next: Settings,
+  last: PublishedSettings | null,
+  viaListener: boolean = isRuntimeListenerActive()
+): boolean {
+  if (!last) return true;
+  if (last.viaListener !== viaListener) return true;
+  return !settingsEqual(next, last.settings);
 }
 

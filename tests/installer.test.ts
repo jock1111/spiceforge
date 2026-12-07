@@ -17,6 +17,13 @@ describe("installer definition", () => {
     expect(iss).toContain("MinVersion=10.0");
   });
 
+  test("the default installer version tracks package.json", async () => {
+    const iss = await read("installer/SpiceForge.iss");
+    const pkg = JSON.parse(await read("package.json")) as { version: string };
+    const match = /#define MyAppVersion "([^"]+)"/.exec(iss);
+    expect(match?.[1]).toBe(pkg.version);
+  });
+
   test("detects both dependencies and asks before continuing", async () => {
     const iss = await read("installer/SpiceForge.iss");
     expect(iss).toContain("SpotifyPath()");

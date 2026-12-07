@@ -99,7 +99,7 @@ try {
             $fallback = 'base'
             if ($manifest -and $manifest.originalCurrentTheme) {
                 $candidate = [string]$manifest.originalCurrentTheme
-                if ($candidate -and -not (Test-SpiceThemeName -Name $candidate)) {
+                if ($candidate -and -not (Test-SpiceThemeDirectoryName -Name $candidate)) {
                     Write-Warning "Ignoring invalid recorded pre-install theme '$candidate'; using Spicetify's base theme."
                     $candidate = ''
                 }

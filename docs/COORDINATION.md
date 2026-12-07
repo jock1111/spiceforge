@@ -13,8 +13,8 @@ same time.
 | Final review and merge of QA findings | Release owner |
 
 The QA agent submits findings and tests in one pull request from `agent2/qa-performance`.
-CI (`.github/workflows/ci.yml`) runs typecheck, the Bun suite, build, packaging and the
-installer compile on every pull request.
+CI (`.github/workflows/ci.yml`) runs typecheck, the Bun suite, build, packaging, the
+installer compile and the 22 PowerShell installer scenarios on every pull request.
 
 ## Canonical channel
 

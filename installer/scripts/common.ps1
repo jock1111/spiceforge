@@ -89,6 +89,10 @@ function Find-SpicetifyCli {
 function Stop-SpiceProcessTree {
     param([System.Diagnostics.Process]$Process)
     if (-not $Process) { return }
+    # Killing an exited process throws, and the taskkill fallback would then
+    # target a PID the operating system may already have recycled. There is
+    # nothing left to stop.
+    try { if ($Process.HasExited) { return } } catch { return }
     $processId = $Process.Id
     # A .cmd shim starts PowerShell as a child. Process.Kill() only ends the
     # shim, leaving that child (and its file handles) alive, so end the tree.
@@ -97,7 +101,9 @@ function Stop-SpiceProcessTree {
     try {
         $Process.Kill($true)
     } catch {
-        try { & taskkill.exe /PID $processId /T /F 2>$null | Out-Null } catch { }
+        try {
+            if (-not $Process.HasExited) { & taskkill.exe /PID $processId /T /F 2>$null | Out-Null }
+        } catch { }
         try { if (-not $Process.HasExited) { $Process.Kill() } } catch { }
     }
     try { [void]$Process.WaitForExit(5000) } catch { }
@@ -159,6 +165,27 @@ function Invoke-SpiceCli {
             Stop-SpiceProcessTree -Process $process
             throw "The Spicetify CLI did not finish within $TimeoutSeconds seconds. Close Spotify and retry."
         }
+        # The root process may exit while a descendant still holds the
+        # redirected pipes open (for example a .cmd shim that detaches its
+        # child). Waiting without a bound there would hang the installer
+        # forever, so cap the drain and treat a stuck pipe as a timeout.
+        $streams = [System.Threading.Tasks.Task[]]@($stdoutTask, $stderrTask)
+        $drained = $false
+        $streamFaulted = $false
+        try {
+            $drained = [System.Threading.Tasks.Task]::WaitAll($streams, [TimeSpan]::FromSeconds(5))
+        } catch {
+            $streamFaulted = $true
+        }
+        if ($streamFaulted) {
+            throw "The Spicetify CLI output streams failed to close after it exited. Close Spotify and retry."
+        }
+        if (-not $drained) {
+            # The root process is gone, so nothing here can identify the
+            # descendant that still holds the pipes. Report it instead of
+            # pretending the tree was stopped.
+            throw "The Spicetify CLI exited but a child process kept its output streams open. Close Spotify and retry."
+        }
         $stdout = $stdoutTask.GetAwaiter().GetResult()
         $stderr = $stderrTask.GetAwaiter().GetResult()
         $text = $stdout
@@ -203,6 +230,22 @@ function Test-SpiceThemeName {
     if ($Name.Length -gt 64) { return $false }
     if ($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._-]*$') { return $false }
     if ($Name.Contains('..')) { return $false }
+    return $true
+}
+
+function Test-SpiceThemeDirectoryName {
+    param([string]$Name)
+    # Theme folders are user-authored, so this accepts spaces, parentheses and
+    # non-ASCII names. Only path syntax is rejected, which keeps the value from
+    # resolving outside the Themes folder. Ownership manifest names stay on the
+    # stricter Test-SpiceThemeName because SpiceForge generates those itself.
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
+    if ($Name.Length -gt 128) { return $false }
+    if ($Name -eq '.' -or $Name -eq '..') { return $false }
+    if ($Name -ne $Name.Trim()) { return $false }
+    if ($Name -ne $Name.TrimEnd('.', ' ')) { return $false }
+    if ($Name.IndexOfAny([System.IO.Path]::GetInvalidFileNameChars()) -ge 0) { return $false }
+    if ($Name.IndexOfAny([char[]]@('/', '\')) -ge 0) { return $false }
     return $true
 }
 

@@ -1,6 +1,13 @@
 import React from "./compat/react.ts";
 import type { ReactNode } from "react";
-import { broadcastSettings, prefersDarkScheme, resolveTheme, updateRuntimeSettings } from "../engine/apply.ts";
+import {
+  isRuntimeListenerActive,
+  prefersDarkScheme,
+  publishSettings,
+  resolveTheme,
+  shouldPublishPreview,
+  type PublishedSettings
+} from "../engine/apply.ts";
 import { createDefaultSettings } from "../engine/defaults.ts";
 import { detectEnvironment } from "../engine/environment.ts";
 import { PRESETS, cloneTheme, themeFromPreset } from "../engine/presets.ts";
@@ -141,6 +148,9 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
   const toastId = React.useRef(0);
   const latestSettings = React.useRef(settings);
   latestSettings.current = settings;
+  // The last settings this dashboard actually published, so a state update that
+  // only echoes them (Apply, Revert) does not paint the stylesheet again.
+  const lastPublished = React.useRef<PublishedSettings | null>(null);
 
   const notify = React.useCallback((message: string, tone: ToastMessage["tone"] = "info") => {
     toastId.current += 1;
@@ -159,18 +169,19 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
 
   /** Live preview: draft changes reach the Spotify surface without being saved. */
   React.useEffect(() => {
+    // Apply and Revert set exactly the settings they just published. Publishing
+    // them again here would compile and inject the same stylesheet a second
+    // time, so only real draft edits (and the initial mount) go out.
+    if (!shouldPublishPreview(settings, lastPublished.current)) return;
     const timer = setTimeout(() => {
       try {
-        const runtimeStarted =
-          (globalThis as { __spiceforgeRuntimeStarted?: boolean }).__spiceforgeRuntimeStarted === true;
-        // The runtime listener paints the broadcast preview. Applying here as
-        // well would compile and inject the same stylesheet twice for every
-        // draft edit.
-        updateRuntimeSettings(settings, { persist: false, apply: !runtimeStarted });
-        // The extension owns its own module-level runtime; tell it about the
-        // draft too so song/system watchers cannot overwrite the preview with
-        // the last persisted settings.
-        broadcastSettings(settings, { preview: true });
+        // One painter: the runtime listener when it is active, otherwise this
+        // bundle. Applying locally as well would compile and inject the same
+        // stylesheet twice for every draft edit. The extension also gets the
+        // draft so song/system watchers cannot overwrite it with the last
+        // persisted settings.
+        publishSettings(settings, { persist: false, preview: true });
+        lastPublished.current = { settings, viaListener: isRuntimeListenerActive() };
       } catch (error) {
         console.warn("[SpiceForge] live preview failed", error);
       }
@@ -217,6 +228,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     (next: Settings, message: string) => {
       try {
         const result = commitSettings(next);
+        lastPublished.current = { settings: result.settings, viaListener: isRuntimeListenerActive() };
         setSettings(result.settings);
         setApplied(result.settings);
         setThemes(loadSavedThemes());
@@ -373,8 +385,8 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     const restored = cloneSettingsSafe(applied);
     setSettings(restored);
     try {
-      updateRuntimeSettings(restored, { persist: false, commit: true });
-      broadcastSettings(restored);
+      publishSettings(restored, { persist: false, commit: true });
+      lastPublished.current = { settings: restored, viaListener: isRuntimeListenerActive() };
     } catch {
       /* nothing to paint outside Spotify */
     }
