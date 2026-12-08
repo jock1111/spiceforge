@@ -295,6 +295,18 @@ export function bootRuntime(): () => void {
   if (booted || bootHost.__spiceforgeApplyBooted) return () => {};
   booted = true;
   bootHost.__spiceforgeApplyBooted = true;
+  try {
+    return installPainter();
+  } catch (error) {
+    // A half-installed painter must not keep claiming the paint: otherwise a
+    // later retry is a no-op and every publish is sent to a listener that
+    // was never registered.
+    stopRuntime();
+    throw error;
+  }
+}
+
+function installPainter(): () => void {
   currentSettings = loadSettings();
   committedSettings = currentSettings;
   applySettings(currentSettings);
@@ -314,6 +326,9 @@ export function bootRuntime(): () => void {
     // Draft previews must not activate or remap the global shortcuts.
     if (!preview) syncShortcutOwner();
   };
+  // Register each remover before its listener so a throw during a later
+  // registration still tears the earlier listener down.
+  teardown.push(() => globalThis.removeEventListener?.("spiceforge:settings", syncFromWindow as EventListener));
   globalThis.addEventListener?.("spiceforge:settings", syncFromWindow as EventListener);
 
   const syncFromStorage = (event: StorageEvent) => {
@@ -323,10 +338,8 @@ export function bootRuntime(): () => void {
     applySettings(currentSettings);
     syncShortcutOwner();
   };
-  globalThis.addEventListener?.("storage", syncFromStorage as EventListener);
-
-  teardown.push(() => globalThis.removeEventListener?.("spiceforge:settings", syncFromWindow as EventListener));
   teardown.push(() => globalThis.removeEventListener?.("storage", syncFromStorage as EventListener));
+  globalThis.addEventListener?.("storage", syncFromStorage as EventListener);
   teardown.push(watchArtwork(() => currentSettings ?? loadSettings()));
 
   const stopSystem = watchSystemTheme(() => {
