@@ -1,0 +1,36 @@
+name: Apply follow-up
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_b64:
+        description: Base64-encoded gzip patch
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply patch and push follow-up branch
+        env:
+          PATCH_B64: ${{ inputs.patch_b64 }}
+        run: |
+          printf '%s' "$PATCH_B64" | base64 -d | gunzip > /tmp/followup.patch
+          echo "c284a63093e2dcc7c8a6270147439fbdc5c266f7f4f33566ada2f91ba3b86a81  /tmp/followup.patch" | sha256sum -c -
+          BASE=$(git rev-parse HEAD^)
+          test "$BASE" = "973f1ba1cfd68cee04ba18649ef0ad3a9b7977f1"
+          git checkout -b owner/v103-followup "$BASE"
+          git apply --check /tmp/followup.patch
+          git apply /tmp/followup.patch
+          git config user.name "jock11"
+          git config user.email "mironantonenko2011@gmail.com"
+          git add -A
+          git commit -m "fix: record the actual stylesheet painter and validate carried themes" -m "publishSettings returns which painter it used, so preview, apply and revert record the painter that actually owns the stylesheet instead of querying the listener again. Remove the unused runtime-listener plumbing, and reject a stale or edited pre-install theme before an upgrade persists it into the new ownership manifest. Cover both paths with regression tests."
+          git push origin owner/v103-followup
