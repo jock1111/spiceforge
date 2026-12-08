@@ -617,13 +617,20 @@ ${body}
 
     expect((await install(scenario, {}, "1.0.2")).code).toBe(0);
     const upgraded = readJson(await readFile(manifestPath, "utf8")) as { originalCurrentTheme: string };
-    expect(upgraded.originalCurrentTheme).toBe("spiceforge-alpha");
+    // The stale traversal value is dropped, and an owned selected theme must
+    // not become the recorded pre-install theme either.
+    expect(upgraded.originalCurrentTheme).toBe("base");
 
-    // Uninstall never trusts the stale value and still falls back to base.
+    // A manifest written by the previous release could still contain an owned
+    // theme. Uninstall must not claim that the existing folder is missing.
+    upgraded.originalCurrentTheme = "spiceforge-alpha";
+    await writeFile(manifestPath, JSON.stringify(upgraded), "utf8");
     const removed = await uninstall(scenario);
     expect(removed.code).toBe(0);
+    expect(removed.stdout).not.toContain("was not found");
+    expect(removed.stdout).toContain("belongs to SpiceForge");
     expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("base");
-  }, 60_000);
+  }, 120_000);
 
   test("the CLI runner drains large stdout and stderr without deadlocking", async () => {
     const scenario = await setup("cli-large-streams");

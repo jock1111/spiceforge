@@ -111,6 +111,8 @@ try {
                 )
                 if ($candidate -and $ownedThemes -notcontains $candidate -and $candidateExists) {
                     $fallback = $candidate
+                } elseif ($candidate -and $ownedThemes -contains $candidate) {
+                    Write-Warning "Ignoring recorded pre-install theme '$candidate' because it belongs to SpiceForge; using Spicetify's base theme."
                 } elseif ($candidate) {
                     Write-Warning "The recorded pre-install theme '$candidate' was not found; using Spicetify's base theme."
                 }

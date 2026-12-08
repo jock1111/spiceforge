@@ -227,7 +227,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     (next: Settings, message: string) => {
       try {
         const result = commitSettings(next);
-        lastPublished.current = { settings: result.settings, viaListener: result.viaListener };
+        lastPublished.current = result;
         setSettings(result.settings);
         setApplied(result.settings);
         setThemes(loadSavedThemes());

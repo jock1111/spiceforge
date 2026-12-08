@@ -233,6 +233,12 @@ try {
             $originalCurrentTheme = $previousOriginal
         }
     }
+    # A manifest must never record one of our own themes as the pre-install
+    # theme. An upgrade can find an owned theme selected; uninstall would then
+    # warn that it is missing when the folder is merely ours.
+    if ($originalCurrentTheme -and $oldThemeNames -contains $originalCurrentTheme) {
+        $originalCurrentTheme = 'base'
+    }
 
     # Durable first-install snapshot. The transaction removes it again if this
     # attempt fails, so a failed install cannot poison a later full restore.

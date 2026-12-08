@@ -361,7 +361,10 @@ export function broadcastSettings(settings: Settings, options: { preview?: boole
 
 /** True when any bundle in this window has booted the styling runtime. */
 export function isRuntimeListenerActive(): boolean {
-  return (globalThis as { __spiceforgeRuntimeStarted?: boolean }).__spiceforgeRuntimeStarted === true;
+  // Read the flag the painter itself sets. The runtime wrapper also sets
+  // `__spiceforgeRuntimeStarted`, but `bootRuntime()` can be called directly
+  // (the extension does), and the guard must follow the actual painter.
+  return (globalThis as { __spiceforgeApplyBooted?: boolean }).__spiceforgeApplyBooted === true;
 }
 
 /**

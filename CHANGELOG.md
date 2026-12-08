@@ -8,11 +8,13 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
 
 ### Fixed
 - Draft previews paint the stylesheet once instead of compiling and injecting it
-  twice when the runtime listener is active.
+  twice when the runtime listener is active, and the dashboard records the
+  painter that actually published each state.
 - Uninstall ignores a traversal-shaped `originalCurrentTheme` value instead of
   joining it into the `Themes` path.
 - An upgrade validates the recorded pre-install theme before carrying it into
-  the new ownership manifest, so an edited or stale value cannot reach uninstall.
+  the new ownership manifest, and never records a SpiceForge-owned theme as the
+  pre-install theme, so an edited or stale value cannot reach uninstall.
 - Spicetify CLI timeouts terminate the whole process tree, including `.cmd`
   shim children, instead of only the direct process.
 - The Inno Setup default version now matches 1.0.3 when compiled without an
@@ -28,10 +30,10 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
   only path-unsafe names are rejected.
 
 ### Added
-- Regression tests for single preview painting, artwork refresh without a
-  stylesheet rebuild, single-paint Apply, traversal-shaped fallback themes, a
-  parenthesised fallback theme, a stale recorded theme during upgrade, and
-  process-tree termination.
+- Regression tests for single preview painting, a directly booted style
+  runtime, artwork refresh without a stylesheet rebuild, single-paint Apply,
+  traversal-shaped fallback themes, a parenthesised fallback theme, a stale
+  recorded theme during upgrade, and process-tree termination.
 - A guard test keeps the Inno Setup default version equal to `package.json`.
 
 ## [1.0.3] - 2026-12-04

@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  bootRuntime,
   getRuntimeSettings,
+  isRuntimeListenerActive,
   publishSettings,
   shouldPublishPreview,
   updateRuntimeSettings
@@ -197,6 +199,28 @@ test("without a runtime listener this bundle paints and reports itself", () => {
   // be painted again even though it was already published by this bundle.
   startRuntime();
   expect(shouldPublishPreview(settings, published)).toBe(true);
+});
+
+test("booting the style runtime directly is reported as the painter", () => {
+  setupDom();
+  const stop = bootRuntime();
+  try {
+    const settings = createDefaultSettings();
+    settings.enabled = true;
+    settings.activeTheme.name = "Direct boot paint";
+    const style = styles.get(STYLE_ELEMENT_ID)!;
+    const before = style.writes;
+
+    const published = publishSettings(settings, { persist: false, preview: true });
+    expect(published.viaListener).toBe(true);
+    // Only the booted listener paints the broadcast; a local apply as well
+    // would compile and inject the same stylesheet a second time.
+    expect(style.writes).toBe(before + 1);
+    expect(shouldPublishPreview(settings, published)).toBe(false);
+  } finally {
+    stop();
+  }
+  expect(isRuntimeListenerActive()).toBe(false);
 });
 
 test("the preview guard skips only a state that is still on screen", () => {

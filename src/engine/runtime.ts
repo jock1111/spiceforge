@@ -14,7 +14,8 @@ import {
   publishSettings,
   reapplyRuntime,
   removeAppliedTheme,
-  resolveTheme
+  resolveTheme,
+  type PublishedSettings
 } from "./apply.ts";
 import { detectEnvironment } from "./environment.ts";
 import { installShortcuts, type ShortcutHandler } from "./shortcut-runner.ts";
@@ -141,10 +142,8 @@ function syncShortcuts(): void {
   }
 }
 
-export interface CommitResult {
-  settings: Settings;
+export interface CommitResult extends PublishedSettings {
   persisted: boolean;
-  viaListener: boolean;
 }
 
 /** Saves, applies and notifies every other embedding context in this window. */
@@ -159,7 +158,7 @@ export function commitSettings(next: Settings): CommitResult {
   const owner = runtimeHost.__spiceforgeShortcuts;
   if (owner) owner.sync();
   else syncShortcuts();
-  return { settings: clean, persisted, viaListener: published.viaListener };
+  return { ...published, persisted };
 }
 
 export interface SpiceForgeRuntimeApi {
