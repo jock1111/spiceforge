@@ -14,7 +14,8 @@ import {
   publishSettings,
   reapplyRuntime,
   removeAppliedTheme,
-  resolveTheme
+  resolveTheme,
+  type PublishedSettings
 } from "./apply.ts";
 import { detectEnvironment } from "./environment.ts";
 import { installShortcuts, type ShortcutHandler } from "./shortcut-runner.ts";
@@ -141,8 +142,7 @@ function syncShortcuts(): void {
   }
 }
 
-export interface CommitResult {
-  settings: Settings;
+export interface CommitResult extends PublishedSettings {
   persisted: boolean;
 }
 
@@ -152,13 +152,13 @@ export function commitSettings(next: Settings): CommitResult {
   clean.updatedAt = Date.now();
   const persisted = saveSettings(clean);
   // One paint: the runtime listener when it is active, otherwise this bundle.
-  publishSettings(clean, { commit: true });
+  const published = publishSettings(clean, { commit: true });
   // The extension usually owns the single global keydown listener. Sync that
   // owner instead of installing a second listener in this bundle.
   const owner = runtimeHost.__spiceforgeShortcuts;
   if (owner) owner.sync();
   else syncShortcuts();
-  return { settings: clean, persisted };
+  return { ...published, persisted };
 }
 
 export interface SpiceForgeRuntimeApi {

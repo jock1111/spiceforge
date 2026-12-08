@@ -1,7 +1,6 @@
 import React from "./compat/react.ts";
 import type { ReactNode } from "react";
 import {
-  isRuntimeListenerActive,
   prefersDarkScheme,
   publishSettings,
   resolveTheme,
@@ -179,9 +178,9 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
         // bundle. Applying locally as well would compile and inject the same
         // stylesheet twice for every draft edit. The extension also gets the
         // draft so song/system watchers cannot overwrite it with the last
-        // persisted settings.
-        publishSettings(settings, { persist: false, preview: true });
-        lastPublished.current = { settings, viaListener: isRuntimeListenerActive() };
+        // persisted settings. The publish returns which painter it used, so
+        // the guard and the paint cannot disagree about the current painter.
+        lastPublished.current = publishSettings(settings, { persist: false, preview: true });
       } catch (error) {
         console.warn("[SpiceForge] live preview failed", error);
       }
@@ -228,7 +227,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     (next: Settings, message: string) => {
       try {
         const result = commitSettings(next);
-        lastPublished.current = { settings: result.settings, viaListener: isRuntimeListenerActive() };
+        lastPublished.current = result;
         setSettings(result.settings);
         setApplied(result.settings);
         setThemes(loadSavedThemes());
@@ -385,8 +384,7 @@ export function DashboardProvider({ children }: { children: ReactNode }): ReactN
     const restored = cloneSettingsSafe(applied);
     setSettings(restored);
     try {
-      publishSettings(restored, { persist: false, commit: true });
-      lastPublished.current = { settings: restored, viaListener: isRuntimeListenerActive() };
+      lastPublished.current = publishSettings(restored, { persist: false, commit: true });
     } catch {
       /* nothing to paint outside Spotify */
     }

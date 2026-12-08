@@ -231,7 +231,6 @@ export function watchSystemTheme(onChange: (dark: boolean) => void): () => void 
 
 let currentSettings: Settings | null = null;
 let committedSettings: Settings | null = null;
-const runtimeListeners = new Set<(settings: Settings) => void>();
 let teardown: Array<() => void> = [];
 
 export interface SettingsBroadcast {
@@ -258,21 +257,6 @@ export function getRuntimeTheme(): ThemeConfig {
   return resolveTheme(getRuntimeSettings());
 }
 
-export function onRuntimeChange(listener: (settings: Settings) => void): () => void {
-  runtimeListeners.add(listener);
-  return () => runtimeListeners.delete(listener);
-}
-
-function emit(settings: Settings): void {
-  for (const listener of runtimeListeners) {
-    try {
-      listener(settings);
-    } catch (error) {
-      console.error("[SpiceForge] runtime listener failed", error);
-    }
-  }
-}
-
 export function updateRuntimeSettings(
   next: Settings,
   options: { persist?: boolean; commit?: boolean; apply?: boolean } = {}
@@ -284,13 +268,11 @@ export function updateRuntimeSettings(
   if (options.apply !== false) applySettings(next);
   if (options.persist) saveSettings(next);
   if (options.commit) committedSettings = next;
-  emit(next);
 }
 
 export function reapplyRuntime(): void {
   const settings = getRuntimeSettings();
   applySettings(settings);
-  emit(settings);
 }
 
 let booted = false;
@@ -329,7 +311,6 @@ export function bootRuntime(): () => void {
     currentSettings = detail;
     if (!preview) committedSettings = detail;
     applySettings(detail);
-    emit(detail);
     // Draft previews must not activate or remap the global shortcuts.
     if (!preview) syncShortcutOwner();
   };
@@ -340,7 +321,6 @@ export function bootRuntime(): () => void {
     currentSettings = loadSettings();
     committedSettings = currentSettings;
     applySettings(currentSettings);
-    emit(currentSettings);
     syncShortcutOwner();
   };
   globalThis.addEventListener?.("storage", syncFromStorage as EventListener);
@@ -381,7 +361,10 @@ export function broadcastSettings(settings: Settings, options: { preview?: boole
 
 /** True when any bundle in this window has booted the styling runtime. */
 export function isRuntimeListenerActive(): boolean {
-  return (globalThis as { __spiceforgeRuntimeStarted?: boolean }).__spiceforgeRuntimeStarted === true;
+  // Read the flag the painter itself sets. The runtime wrapper also sets
+  // `__spiceforgeRuntimeStarted`, but `bootRuntime()` can be called directly
+  // (the extension does), and the guard must follow the actual painter.
+  return (globalThis as { __spiceforgeApplyBooted?: boolean }).__spiceforgeApplyBooted === true;
 }
 
 /**
@@ -394,13 +377,15 @@ export function isRuntimeListenerActive(): boolean {
 export function publishSettings(
   next: Settings,
   options: { preview?: boolean; persist?: boolean; commit?: boolean } = {}
-): void {
+): PublishedSettings {
+  const viaListener = isRuntimeListenerActive();
   updateRuntimeSettings(next, {
     persist: options.persist,
     commit: options.commit,
-    apply: !isRuntimeListenerActive()
+    apply: !viaListener
   });
   broadcastSettings(next, { preview: options.preview });
+  return { settings: next, viaListener };
 }
 
 export interface PublishedSettings {

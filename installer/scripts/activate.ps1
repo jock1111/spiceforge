@@ -227,9 +227,17 @@ try {
     # user had before the first install instead of recording our own.
     if ($oldManifest -and $oldManifest.originalCurrentTheme) {
         $previousOriginal = [string]$oldManifest.originalCurrentTheme
-        if ($previousOriginal -and $oldThemeNames -notcontains $previousOriginal) {
+        # Validate before carrying it into the new manifest: a stale or edited
+        # value must not be persisted for uninstall to trip over later.
+        if ($previousOriginal -and (Test-SpiceThemeDirectoryName -Name $previousOriginal) -and $oldThemeNames -notcontains $previousOriginal) {
             $originalCurrentTheme = $previousOriginal
         }
+    }
+    # A manifest must never record one of our own themes as the pre-install
+    # theme. An upgrade can find an owned theme selected; uninstall would then
+    # warn that it is missing when the folder is merely ours.
+    if ($originalCurrentTheme -and $oldThemeNames -contains $originalCurrentTheme) {
+        $originalCurrentTheme = 'base'
     }
 
     # Durable first-install snapshot. The transaction removes it again if this
