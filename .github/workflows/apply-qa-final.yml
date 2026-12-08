@@ -1,0 +1,38 @@
+name: Apply QA final
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_b64:
+        description: Base64-encoded gzip patch
+        required: true
+      message:
+        description: Commit message
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply patch and force-update the PR branch
+        env:
+          PATCH_B64: ${{ inputs.patch_b64 }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          printf '%s' "$PATCH_B64" | base64 -d | gunzip > /tmp/qa.patch
+          echo "8cc75c4b2b45d3cd0232d00e3991db2f472c28fafb9f0677dd14282de19e4767  /tmp/qa.patch" | sha256sum -c -
+          git apply --check /tmp/qa.patch
+          git apply /tmp/qa.patch
+          git config user.name "jock11"
+          git config user.email "mironantonenko2011@gmail.com"
+          git checkout -B owner/v103-qa-fixes HEAD^
+          git add -A
+          git commit -m "$MESSAGE"
+          git push --force origin HEAD:owner/v103-qa-fixes
