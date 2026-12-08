@@ -217,7 +217,9 @@ function ShortcutModal({ id }: { id: ShortcutId }): ReactNode {
   React.useEffect(() => {
     setRecording(true);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") return;
+      // Escape closes the dialog and Tab moves focus inside it: the Modal's trap
+      // owns both. Swallowing Tab here would make the footer unreachable.
+      if (event.key === "Escape" || event.key === "Tab") return;
       event.preventDefault();
       event.stopImmediatePropagation();
       const next = chordFromEvent(event);

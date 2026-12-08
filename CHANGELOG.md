@@ -31,14 +31,29 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
   exited.
 - Uninstall accepts real pre-install theme names such as `My Theme (Light)`;
   only path-unsafe names are rejected.
+- `spiceforge:settings` events are sanitized at the window boundary, so a
+  partial payload from an older bundle or another extension cannot throw out
+  of the painter and leave the runtime holding an invalid object.
+- Dialogs take focus on open, move and trap Tab in both directions so every
+  rendered control stays keyboard reachable (hidden file inputs are skipped and
+  native `summary` disclosure is included), restore the previous focus on
+  close, and block global shortcuts while any dashboard dialog is mounted.
+- The Designer sizes itself from its mounted main view, so its control column
+  keeps a usable width when Spotify's right sidebar narrows the app.
+
+### Changed
+- Dashboard mount cycles keep no SpiceForge listener on a live target; the one
+  net listener per cycle is React's root delegation recreated by Spicetify's
+  `createRoot`, with a flat heap.
 
 ### Added
 - Regression tests for single preview painting, a directly booted style
   runtime, a failed style-runtime boot (including a partial listener
   registration) that retries cleanly, artwork refresh without a stylesheet
-  rebuild, single-paint Apply, traversal-shaped fallback themes, a
-  parenthesised fallback theme, a stale recorded theme during upgrade, and
-  process-tree termination.
+  rebuild, single-paint Apply, malformed settings events, dialog shortcut
+  blocking, dialog focus trapping, the container-aware Designer layout,
+  traversal-shaped fallback themes, a parenthesised fallback theme, a stale
+  recorded theme during upgrade, and process-tree termination.
 - A guard test keeps the Inno Setup default version equal to `package.json`.
 
 ## [1.0.3] - 2026-12-04

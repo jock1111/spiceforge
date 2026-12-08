@@ -301,6 +301,39 @@ test("a failed listener registration rolls back the painter and its listeners", 
   }
 });
 
+test("a malformed settings event is sanitized before it reaches the painter", () => {
+  setupDom();
+  startRuntime();
+
+  const initial = createDefaultSettings();
+  initial.enabled = true;
+  initial.activeTheme.colors.main = "#123456";
+  publishSettings(initial, { persist: false, commit: true });
+
+  expect(() => {
+    globalThis.dispatchEvent(
+      new CustomEvent("spiceforge:settings", { detail: { enabled: true } })
+    );
+    globalThis.dispatchEvent(
+      new CustomEvent("spiceforge:settings", {
+        detail: { enabled: true, activeTheme: { colors: 5 }, mods: "nope" }
+      })
+    );
+  }).not.toThrow();
+
+  const sanitized = getRuntimeSettings();
+  expect(sanitized.enabled).toBe(true);
+  expect(sanitized.activeTheme.name.length).toBeGreaterThan(0);
+  expect(typeof sanitized.mods.shortcuts).toBe("boolean");
+
+  const next = createDefaultSettings();
+  next.enabled = true;
+  next.activeTheme.colors.main = "#0f0f0f";
+  const published = publishSettings(next, { persist: false, preview: true });
+  expect(published.viaListener).toBe(true);
+  expect(styles.get(STYLE_ELEMENT_ID)!.textContent).toContain("--spice-main: #0f0f0f");
+});
+
 test("the preview guard skips only a state that is still on screen", () => {
   const settings = createDefaultSettings();
   expect(shouldPublishPreview(settings, null, true)).toBe(true);

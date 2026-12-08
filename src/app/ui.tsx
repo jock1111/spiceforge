@@ -2,6 +2,7 @@ import React from "./compat/react.ts";
 import type { CSSProperties, ReactNode } from "react";
 import { Icon, type IconName } from "./icons.tsx";
 import { isValidHex, normalizeHex } from "../engine/color.ts";
+import { getFocusableElements, nextFocusIndex } from "./focus.ts";
 
 export function cx(...values: (string | false | null | undefined)[]): string {
   return values.filter(Boolean).join(" ");
@@ -456,15 +457,42 @@ export interface ModalProps {
 }
 
 export function Modal({ title, subtitle, onClose, children, footer, wide }: ModalProps): ReactNode {
+  const dialogRef = React.useRef<HTMLDivElement | null>(null);
+
   React.useEffect(() => {
+    const dialog = dialogRef.current;
+    const previous =
+      typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
+
+    // The trigger keeps browser focus when a dialog opens unless the dialog
+    // claims it; without this the shortcut runner sees an event target outside
+    // the dialog and lets chords reach Spotify behind it.
+    dialog?.focus?.();
+
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
         onClose();
+        return;
       }
+      if (event.key !== "Tab" || !dialog) return;
+      const items = getFocusableElements(dialog);
+      if (!items.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      const next = nextFocusIndex(items.length, current, event.shiftKey);
+      event.preventDefault();
+      if (next < 0) dialog.focus();
+      else items[next]!.focus();
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      if (previous?.isConnected !== false) previous?.focus?.();
+    };
   }, [onClose]);
 
   return (
@@ -476,7 +504,14 @@ export function Modal({ title, subtitle, onClose, children, footer, wide }: Moda
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={cx("sf-modal", wide && "sf-modal--wide")} role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className={cx("sf-modal", wide && "sf-modal--wide")}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <header className="sf-modal__head">
           <div>
             <h2 className="sf-modal__title">{title}</h2>

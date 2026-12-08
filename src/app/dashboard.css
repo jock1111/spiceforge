@@ -349,6 +349,7 @@
 
 .sf-main {
   min-width: 0;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -942,6 +943,7 @@
 
 .sf-segmented {
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
   padding: 3px;
   border-radius: 10px;
@@ -2416,6 +2418,10 @@
   gap: 24px;
   align-items: start;
   max-width: 1340px;
+}
+
+.sf-design__controls {
+  min-width: 0;
 }
 
 .sf-design__aside {
@@ -3943,6 +3949,19 @@
 
   .sf-rail__foot {
     display: none;
+  }
+}
+
+/* The dashboard is mounted in Spotify's main view, not the window: size the
+   Designer from its own container so the fixed preview column cannot starve
+   the controls when Spotify's right sidebar is open. */
+@container (max-width: 800px) {
+  .sf-design {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sf-design__aside {
+    position: static;
   }
 }
 
