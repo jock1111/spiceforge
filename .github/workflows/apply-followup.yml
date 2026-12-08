@@ -33,7 +33,7 @@ jobs:
           MESSAGE: ${{ inputs.message }}
         run: |
           printf '%s' "$PATCH_B64" | base64 -d | gunzip > /tmp/followup.patch
-          echo "6a2efa16f616909aeba598311197688c17a4b22cbd4d8c73c192c29d98b7ef85  /tmp/followup.patch" | sha256sum -c -
+          echo "934399c4f698ea28e7a98cc32dcb1c1c3324578c70694583e1d121683885a2fe  /tmp/followup.patch" | sha256sum -c -
           git apply --check /tmp/followup.patch
           git apply /tmp/followup.patch
           git config user.name "jock11"
