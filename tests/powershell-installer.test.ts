@@ -626,9 +626,10 @@ ${body}
     upgraded.originalCurrentTheme = "spiceforge-alpha";
     await writeFile(manifestPath, JSON.stringify(upgraded), "utf8");
     const removed = await uninstall(scenario);
+    const output = removed.stdout + removed.stderr;
     expect(removed.code).toBe(0);
-    expect(removed.stdout).not.toContain("was not found");
-    expect(removed.stdout).toContain("belongs to SpiceForge");
+    expect(output).not.toContain("was not found");
+    expect(output).toContain("belongs to SpiceForge");
     expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("base");
   }, 120_000);
 
