@@ -8,6 +8,11 @@ import type { ShortcutId, ShortcutMap } from "./types.ts";
 export type ShortcutHandler = (id: ShortcutId) => void;
 
 export function isTypingTarget(target: EventTarget | null): boolean {
+  // A dashboard dialog is modal even when focus is left on its trigger or the
+  // user clicks the overlay: no chord may reach Spotify behind it.
+  if (typeof document !== "undefined" && document.querySelector?.("[data-spiceforge-dialog]")) {
+    return true;
+  }
   if (typeof Element === "undefined" || !(target instanceof Element)) return false;
   const element = target as HTMLElement;
   if (element.isContentEditable) return true;

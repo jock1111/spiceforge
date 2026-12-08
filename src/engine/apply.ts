@@ -10,7 +10,7 @@ import {
   STYLE_ELEMENT_ID
 } from "./css.ts";
 import { PRESETS, cloneTheme } from "./presets.ts";
-import { loadSettings, saveSettings, settingsEqual } from "./storage.ts";
+import { loadSettings, sanitizeSettings, saveSettings, settingsEqual } from "./storage.ts";
 import type { ModSettings, Settings, ThemeConfig } from "./types.ts";
 
 export interface SpicetifyLike {
@@ -318,11 +318,22 @@ function installPainter(): () => void {
       typeof payload === "object" && payload !== null && "settings" in payload
         ? (payload as SettingsBroadcast)
         : null;
-    const detail = broadcast ? broadcast.settings : (payload as Settings);
+    const raw = broadcast ? broadcast.settings : payload;
+    if (!raw) return;
+    // This event crosses bundle boundaries: old/new bundle mixes and other
+    // extensions share the window, so repair the payload before it can reach
+    // the painter. A partial object must not wedge the runtime.
+    let detail: Settings;
     const preview = broadcast?.preview === true;
+    try {
+      detail = sanitizeSettings(raw);
+      applySettings(detail);
+    } catch (error) {
+      console.warn("[SpiceForge] ignored an invalid settings event", error);
+      return;
+    }
     currentSettings = detail;
     if (!preview) committedSettings = detail;
-    applySettings(detail);
     // Draft previews must not activate or remap the global shortcuts.
     if (!preview) syncShortcutOwner();
   };
