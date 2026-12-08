@@ -295,6 +295,18 @@ export function bootRuntime(): () => void {
   if (booted || bootHost.__spiceforgeApplyBooted) return () => {};
   booted = true;
   bootHost.__spiceforgeApplyBooted = true;
+  try {
+    return installPainter();
+  } catch (error) {
+    // A half-installed painter must not keep claiming the paint: otherwise a
+    // later retry is a no-op and every publish is sent to a listener that
+    // was never registered.
+    stopRuntime();
+    throw error;
+  }
+}
+
+function installPainter(): () => void {
   currentSettings = loadSettings();
   committedSettings = currentSettings;
   applySettings(currentSettings);

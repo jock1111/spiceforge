@@ -223,6 +223,34 @@ test("booting the style runtime directly is reported as the painter", () => {
   expect(isRuntimeListenerActive()).toBe(false);
 });
 
+test("a failed boot rolls back the painter so a retry can paint", () => {
+  setupDom();
+  const doc = globalThis.document as unknown as { createElement: (tag: string) => unknown };
+  const originalCreateElement = doc.createElement;
+  doc.createElement = () => {
+    throw new Error("dom not ready");
+  };
+
+  expect(() => bootRuntime()).toThrow("dom not ready");
+  expect(isRuntimeListenerActive()).toBe(false);
+
+  doc.createElement = originalCreateElement;
+  const stop = bootRuntime();
+  try {
+    const settings = createDefaultSettings();
+    settings.enabled = true;
+    settings.activeTheme.name = "Retry paint";
+    const style = styles.get(STYLE_ELEMENT_ID)!;
+    const before = style.writes;
+
+    const published = publishSettings(settings, { persist: false, preview: true });
+    expect(published.viaListener).toBe(true);
+    expect(style.writes).toBe(before + 1);
+  } finally {
+    stop();
+  }
+});
+
 test("the preview guard skips only a state that is still on screen", () => {
   const settings = createDefaultSettings();
   expect(shouldPublishPreview(settings, null, true)).toBe(true);

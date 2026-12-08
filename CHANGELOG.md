@@ -10,6 +10,8 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
 - Draft previews paint the stylesheet once instead of compiling and injecting it
   twice when the runtime listener is active, and the dashboard records the
   painter that actually published each state.
+- A styling-runtime boot that fails midway rolls back its global painter flag,
+  so a later retry still paints instead of silently leaving Spotify unthemed.
 - Uninstall ignores a traversal-shaped `originalCurrentTheme` value instead of
   joining it into the `Themes` path.
 - An upgrade validates the recorded pre-install theme before carrying it into
@@ -31,9 +33,10 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
 
 ### Added
 - Regression tests for single preview painting, a directly booted style
-  runtime, artwork refresh without a stylesheet rebuild, single-paint Apply,
-  traversal-shaped fallback themes, a parenthesised fallback theme, a stale
-  recorded theme during upgrade, and process-tree termination.
+  runtime, a failed style-runtime boot that retries cleanly, artwork refresh
+  without a stylesheet rebuild, single-paint Apply, traversal-shaped fallback
+  themes, a parenthesised fallback theme, a stale recorded theme during
+  upgrade, and process-tree termination.
 - A guard test keeps the Inno Setup default version equal to `package.json`.
 
 ## [1.0.3] - 2026-12-04
