@@ -231,10 +231,17 @@ test("a failed boot rolls back the painter so a retry can paint", () => {
     throw new Error("dom not ready");
   };
 
-  expect(() => bootRuntime()).toThrow("dom not ready");
-  expect(isRuntimeListenerActive()).toBe(false);
+  let stopIfBooted: (() => void) | undefined;
+  try {
+    expect(() => {
+      stopIfBooted = bootRuntime();
+    }).toThrow("dom not ready");
+    expect(isRuntimeListenerActive()).toBe(false);
+  } finally {
+    doc.createElement = originalCreateElement;
+    stopIfBooted?.();
+  }
 
-  doc.createElement = originalCreateElement;
   const stop = bootRuntime();
   try {
     const settings = createDefaultSettings();
@@ -246,6 +253,49 @@ test("a failed boot rolls back the painter so a retry can paint", () => {
     const published = publishSettings(settings, { persist: false, preview: true });
     expect(published.viaListener).toBe(true);
     expect(style.writes).toBe(before + 1);
+  } finally {
+    stop();
+  }
+});
+
+test("a failed listener registration rolls back the painter and its listeners", () => {
+  setupDom();
+  const host = globalThis as unknown as {
+    addEventListener: (type: string, listener: EventListener) => void;
+  };
+  const originalAdd = host.addEventListener;
+  let registrations = 0;
+  host.addEventListener = (type, listener) => {
+    registrations += 1;
+    if (registrations === 2) throw new Error("listener limit");
+    originalAdd(type, listener);
+  };
+
+  try {
+    expect(() => bootRuntime()).toThrow("listener limit");
+    expect(isRuntimeListenerActive()).toBe(false);
+  } finally {
+    host.addEventListener = originalAdd;
+  }
+
+  const settings = createDefaultSettings();
+  settings.enabled = true;
+  settings.activeTheme.name = "Rollback listener paint";
+  const style = styles.get(STYLE_ELEMENT_ID)!;
+  const before = style.writes;
+
+  // The failed boot applied the stylesheet once. If the first broadcast
+  // listener had leaked, publishing would paint it a second time.
+  const published = publishSettings(settings, { persist: false, preview: true });
+  expect(published.viaListener).toBe(false);
+  expect(style.writes).toBe(before + 1);
+
+  const stop = bootRuntime();
+  try {
+    const retryBefore = style.writes;
+    const retried = publishSettings(settings, { persist: false, preview: true });
+    expect(retried.viaListener).toBe(true);
+    expect(style.writes).toBe(retryBefore + 1);
   } finally {
     stop();
   }
