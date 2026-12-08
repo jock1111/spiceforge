@@ -227,7 +227,9 @@ try {
     # user had before the first install instead of recording our own.
     if ($oldManifest -and $oldManifest.originalCurrentTheme) {
         $previousOriginal = [string]$oldManifest.originalCurrentTheme
-        if ($previousOriginal -and $oldThemeNames -notcontains $previousOriginal) {
+        # Validate before carrying it into the new manifest: a stale or edited
+        # value must not be persisted for uninstall to trip over later.
+        if ($previousOriginal -and (Test-SpiceThemeDirectoryName -Name $previousOriginal) -and $oldThemeNames -notcontains $previousOriginal) {
             $originalCurrentTheme = $previousOriginal
         }
     }

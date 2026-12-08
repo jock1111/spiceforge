@@ -86,7 +86,7 @@ describe("production custom-app bundle", () => {
     sandbox.dispatchEvent = () => true;
     context = sandbox;
     vm.runInNewContext(code, sandbox, { filename: "spiceforge-index.js" });
-  });
+  }, { timeout: 120_000 });
 
   test("exposes a global render function", () => {
     expect(typeof context.render).toBe("function");

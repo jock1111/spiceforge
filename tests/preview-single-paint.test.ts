@@ -157,9 +157,46 @@ test("applying changes paints once even with an active runtime listener", () => 
   settings.activeTheme.name = "Committed paint";
   const before = style.writes;
 
-  commitSettings(settings);
+  const result = commitSettings(settings);
   expect(style.writes).toBe(before + 1);
+  expect(result.viaListener).toBe(true);
   expect(getRuntimeSettings().activeTheme.name).toBe("Committed paint");
+});
+
+test("publishing reports the painter so callers record what is on screen", () => {
+  setupDom();
+  startRuntime();
+  const settings = createDefaultSettings();
+  settings.enabled = true;
+  settings.activeTheme.name = "Reported paint";
+  const style = styles.get(STYLE_ELEMENT_ID)!;
+  const before = style.writes;
+
+  const published = publishSettings(settings, { persist: false, preview: true });
+  expect(published.viaListener).toBe(true);
+  expect(style.writes).toBe(before + 1);
+  expect(shouldPublishPreview(settings, published)).toBe(false);
+
+  const edited = createDefaultSettings();
+  edited.activeTheme.colors.main = "#102030";
+  expect(shouldPublishPreview(edited, published)).toBe(true);
+});
+
+test("without a runtime listener this bundle paints and reports itself", () => {
+  setupDom();
+  const settings = createDefaultSettings();
+  settings.enabled = true;
+  settings.activeTheme.name = "Local paint";
+
+  const published = publishSettings(settings, { persist: false, preview: true });
+  expect(published.viaListener).toBe(false);
+  expect(styles.get(STYLE_ELEMENT_ID)?.textContent).toContain("Local paint");
+  expect(shouldPublishPreview(settings, published)).toBe(false);
+
+  // A runtime that starts later owns the stylesheet, so the next state has to
+  // be painted again even though it was already published by this bundle.
+  startRuntime();
+  expect(shouldPublishPreview(settings, published)).toBe(true);
 });
 
 test("the preview guard skips only a state that is still on screen", () => {

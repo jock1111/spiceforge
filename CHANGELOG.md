@@ -11,6 +11,8 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
   twice when the runtime listener is active.
 - Uninstall ignores a traversal-shaped `originalCurrentTheme` value instead of
   joining it into the `Themes` path.
+- An upgrade validates the recorded pre-install theme before carrying it into
+  the new ownership manifest, so an edited or stale value cannot reach uninstall.
 - Spicetify CLI timeouts terminate the whole process tree, including `.cmd`
   shim children, instead of only the direct process.
 - The Inno Setup default version now matches 1.0.3 when compiled without an
@@ -28,7 +30,8 @@ settings or APIs, `MINOR` for new themes, mods or controls, `PATCH` for fixes.
 ### Added
 - Regression tests for single preview painting, artwork refresh without a
   stylesheet rebuild, single-paint Apply, traversal-shaped fallback themes, a
-  parenthesised fallback theme, and process-tree termination.
+  parenthesised fallback theme, a stale recorded theme during upgrade, and
+  process-tree termination.
 - A guard test keeps the Inno Setup default version equal to `package.json`.
 
 ## [1.0.3] - 2026-12-04

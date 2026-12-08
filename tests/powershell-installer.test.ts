@@ -598,6 +598,33 @@ ${body}
     expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("base");
   }, 30_000);
 
+  test("an upgrade does not carry a stale recorded theme into the new manifest", async () => {
+    const scenario = await setup("upgrade-invalid-original", {
+      config: BASE_CONFIG.replace("current_theme = base", "current_theme = my-theme")
+    });
+    await mkdir(join(scenario.spicetify, "Themes", "my-theme"), { recursive: true });
+    await writeFile(join(scenario.spicetify, "Themes", "my-theme", "color.ini"), "[Base]\nmain = #abcdef\n");
+    expect((await install(scenario, {}, "1.0.1")).code).toBe(0);
+
+    const manifestPath = join(scenario.spicetify, "spiceforge-ownership.json");
+    const manifest = readJson(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+    expect(manifest.originalCurrentTheme).toBe("my-theme");
+    // Simulate an edited or stale manifest value that resolves outside Themes.
+    manifest.originalCurrentTheme = "..\\escape";
+    await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
+    const selected = (await configText(scenario)).replace("current_theme = my-theme", "current_theme = spiceforge-alpha");
+    await writeFile(join(scenario.spicetify, "config-xpui.ini"), selected, "utf8");
+
+    expect((await install(scenario, {}, "1.0.2")).code).toBe(0);
+    const upgraded = readJson(await readFile(manifestPath, "utf8")) as { originalCurrentTheme: string };
+    expect(upgraded.originalCurrentTheme).toBe("spiceforge-alpha");
+
+    // Uninstall never trusts the stale value and still falls back to base.
+    const removed = await uninstall(scenario);
+    expect(removed.code).toBe(0);
+    expect(iniValue(await configText(scenario), "Setting", "current_theme")).toBe("base");
+  }, 60_000);
+
   test("the CLI runner drains large stdout and stderr without deadlocking", async () => {
     const scenario = await setup("cli-large-streams");
     const result = await runCliProbe(scenario, `

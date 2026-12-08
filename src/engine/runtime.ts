@@ -144,6 +144,7 @@ function syncShortcuts(): void {
 export interface CommitResult {
   settings: Settings;
   persisted: boolean;
+  viaListener: boolean;
 }
 
 /** Saves, applies and notifies every other embedding context in this window. */
@@ -152,13 +153,13 @@ export function commitSettings(next: Settings): CommitResult {
   clean.updatedAt = Date.now();
   const persisted = saveSettings(clean);
   // One paint: the runtime listener when it is active, otherwise this bundle.
-  publishSettings(clean, { commit: true });
+  const published = publishSettings(clean, { commit: true });
   // The extension usually owns the single global keydown listener. Sync that
   // owner instead of installing a second listener in this bundle.
   const owner = runtimeHost.__spiceforgeShortcuts;
   if (owner) owner.sync();
   else syncShortcuts();
-  return { settings: clean, persisted };
+  return { settings: clean, persisted, viaListener: published.viaListener };
 }
 
 export interface SpiceForgeRuntimeApi {
