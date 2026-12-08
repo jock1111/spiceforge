@@ -1,0 +1,38 @@
+name: Apply QA fixes
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_b64:
+        description: Base64-encoded gzip patch
+        required: true
+      message:
+        description: Commit message
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply patch and push
+        env:
+          PATCH_B64: ${{ inputs.patch_b64 }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          printf '%s' "$PATCH_B64" | base64 -d | gunzip > /tmp/qa.patch
+          echo "1d28e207135c8b7c8c3c1e843a7eeb62f62457332595858fabf33d17d9e88480  /tmp/qa.patch" | sha256sum -c -
+          git apply --check /tmp/qa.patch
+          git apply /tmp/qa.patch
+          git config user.name "jock11"
+          git config user.email "mironantonenko2011@gmail.com"
+          git checkout -b owner/v103-qa-fixes
+          git add -A
+          git commit -m "$MESSAGE"
+          git push origin HEAD:owner/v103-qa-fixes
